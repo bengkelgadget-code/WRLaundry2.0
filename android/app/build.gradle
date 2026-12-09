@@ -1,5 +1,11 @@
 apply plugin: 'com.android.application'
 
+def ciRunNumber = (System.getenv("GITHUB_RUN_NUMBER") ?: project.findProperty("APP_BUILD_NUMBER") ?: "0").toInteger()
+def appVersionCode = (System.getenv("APP_VERSION_CODE") ?: project.findProperty("APP_VERSION_CODE") ?: (1000 + ciRunNumber).toString()).toInteger()
+def appVersionName = System.getenv("APP_VERSION_NAME") ?: project.findProperty("APP_VERSION_NAME") ?: "1.0.${ciRunNumber}"
+
+println ">>> [WR Laundry] Android Version: versionName=${appVersionName}, versionCode=${appVersionCode}"
+
 android {
     namespace = "com.bengkelgadget.wrlaundry"
     compileSdk = rootProject.ext.compileSdkVersion
@@ -7,8 +13,8 @@ android {
         applicationId "com.bengkelgadget.wrlaundry"
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
-        versionCode 1
-        versionName "1.0"
+        versionCode appVersionCode
+        versionName appVersionName
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
         aaptOptions {
              // Files and dirs to omit from the packaged assets dir, modified to accommodate modern web apps.
@@ -18,10 +24,11 @@ android {
     }
     signingConfigs {
         release {
-            storeFile file("release.keystore")
-            storePassword "waroenklaundry"
-            keyAlias "waroenklaundry"
-            keyPassword "waroenklaundry"
+            def ksPath = System.getenv("KEYSTORE_FILE") ?: project.findProperty("KEYSTORE_FILE") ?: "release.keystore"
+            storeFile file(ksPath)
+            storePassword System.getenv("KEYSTORE_PASSWORD") ?: (project.findProperty("KEYSTORE_PASSWORD") ?: "")
+            keyAlias System.getenv("KEY_ALIAS") ?: (project.findProperty("KEY_ALIAS") ?: "")
+            keyPassword System.getenv("KEY_PASSWORD") ?: (project.findProperty("KEY_PASSWORD") ?: "")
         }
     }
     buildTypes {
@@ -29,6 +36,18 @@ android {
             signingConfig signingConfigs.release
             minifyEnabled false
             proguardFiles getDefaultProguardFile('proguard-android.txt'), 'proguard-rules.pro'
+        }
+    }
+}
+
+gradle.taskGraph.whenReady { taskGraph ->
+    def needsReleaseSigning = taskGraph.allTasks.any {
+        it.project == project && it.name in ['assembleRelease', 'bundleRelease', 'packageRelease', 'validateSigningRelease']
+    }
+    if (needsReleaseSigning) {
+        def releaseSigning = android.signingConfigs.release
+        if (!releaseSigning.storeFile?.exists() || !releaseSigning.storePassword || !releaseSigning.keyAlias || !releaseSigning.keyPassword) {
+            throw new GradleException("Konfigurasi signing release belum lengkap! Pastikan android/app/release.keystore ada serta KEYSTORE_PASSWORD, KEY_ALIAS, dan KEY_PASSWORD tersedia di environment atau gradle properties.")
         }
     }
 }

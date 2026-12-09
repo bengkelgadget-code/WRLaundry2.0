@@ -2,6 +2,8 @@
 import { ref, computed, onMounted, watch } from 'vue';
 import { useAppStore } from '../stores/useAppStore';
 import { getDatabase, ref as dbRef, set } from 'firebase/database';
+import { Capacitor } from '@capacitor/core';
+import { App as CapacitorApp } from '@capacitor/app';
 
 const store = useAppStore();
 
@@ -21,6 +23,31 @@ const formData = ref({
 
 const isSaving = ref(false);
 const saveSuccess = ref(false);
+
+const formatBuildTimestamp = (raw) => {
+    if (!raw) return '-';
+    const numeric = Number(raw);
+    const date = !Number.isNaN(numeric) && String(raw).trim().length >= 10
+        ? new Date(numeric)
+        : new Date(raw);
+    if (Number.isNaN(date.getTime())) return String(raw);
+    return date.toLocaleString('id-ID', {
+        day: '2-digit',
+        month: 'short',
+        year: 'numeric',
+        hour: '2-digit',
+        minute: '2-digit',
+        timeZoneName: 'short'
+    });
+};
+
+const appVersionInfo = ref({
+    versionName: import.meta.env.VITE_APP_VERSION || '1.0.0',
+    versionCode: import.meta.env.VITE_APP_VERSION_CODE || '-',
+    buildDate: formatBuildTimestamp(import.meta.env.VITE_BUILD_DATE),
+    otaVersion: localStorage.getItem('app_version') ? formatBuildTimestamp(localStorage.getItem('app_version')) : '',
+    platform: Capacitor.isNativePlatform() ? 'Android APK' : 'Web Browser'
+});
 
 const loadSettings = () => {
     if (store.appData && store.appData.pengaturan) {
@@ -43,8 +70,33 @@ watch(() => store.appData.pengaturan, () => {
     if (!isSaving.value) loadSettings();
 }, { deep: true });
 
-onMounted(() => {
+onMounted(async () => {
     loadSettings();
+
+    if (Capacitor.isNativePlatform()) {
+        try {
+            const info = await CapacitorApp.getInfo();
+            if (info?.version) appVersionInfo.value.versionName = info.version;
+            if (info?.build) appVersionInfo.value.versionCode = info.build;
+        } catch (e) {
+            console.warn('Gagal mengambil informasi versi aplikasi:', e);
+        }
+    }
+
+    if (!import.meta.env.VITE_BUILD_DATE) {
+        try {
+            const res = await fetch('./version.json', { cache: 'no-store' });
+            const contentType = res.headers.get('content-type') || '';
+            if (res.ok && contentType.includes('application/json')) {
+                const data = await res.json();
+                if (data?.version) {
+                    appVersionInfo.value.buildDate = formatBuildTimestamp(data.version);
+                }
+            }
+        } catch (e) {
+            // Abaikan bila version.json belum tersedia di mode dev
+        }
+    }
 });
 
 const handleImageUpload = (event) => {
@@ -239,6 +291,38 @@ const saveSettings = async () => {
                                 <textarea rows="4" v-model="formData.footerText" placeholder="Contoh:&#10;1. Cucian luntur bukan tanggung jawab kami.&#10;2. Terima kasih atas kunjungannya!" class="w-full px-4 py-3 rounded-xl bg-slate-50 border border-slate-200 focus:border-amber-400 focus:ring-2 focus:ring-amber-50 outline-none transition-all text-sm font-medium text-slate-700 resize-none leading-relaxed"></textarea>
                                 <p class="text-[0.6875rem] text-slate-400 font-medium mt-2 leading-relaxed">
                                     Teks ini akan dicetak otomatis di bagian paling bawah pada setiap struk pelanggan.
+                                </p>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Versi Aplikasi -->
+                    <div class="bg-white rounded-[2rem] p-6 sm:p-8 shadow-sm border border-slate-100 relative overflow-hidden">
+                        <div class="absolute top-0 right-0 w-32 h-32 bg-gradient-to-br from-teal-50 to-white rounded-bl-full -z-10 opacity-60"></div>
+
+                        <div class="flex items-center justify-between gap-2 mb-5">
+                            <h3 class="text-lg font-bold text-slate-800 flex items-center">
+                                <i class="ph-fill ph-info text-teal-500 mr-2 text-xl"></i> Versi Aplikasi
+                            </h3>
+                            <span class="px-2.5 py-1 rounded-full text-[0.625rem] font-extrabold uppercase tracking-wider bg-teal-50 text-teal-700 border border-teal-200">
+                                {{ appVersionInfo.platform }}
+                            </span>
+                        </div>
+
+                        <div class="grid grid-cols-2 gap-3 text-sm">
+                            <div class="bg-slate-50 border border-slate-100 rounded-xl p-3">
+                                <p class="text-[0.625rem] font-extrabold text-slate-400 uppercase tracking-wider mb-1">Version Name</p>
+                                <p class="font-black text-slate-800 font-mono">v{{ appVersionInfo.versionName }}</p>
+                            </div>
+                            <div class="bg-slate-50 border border-slate-100 rounded-xl p-3">
+                                <p class="text-[0.625rem] font-extrabold text-slate-400 uppercase tracking-wider mb-1">Version Code</p>
+                                <p class="font-black text-slate-800 font-mono">{{ appVersionInfo.versionCode }}</p>
+                            </div>
+                            <div class="col-span-2 bg-slate-50 border border-slate-100 rounded-xl p-3">
+                                <p class="text-[0.625rem] font-extrabold text-slate-400 uppercase tracking-wider mb-1">Tanggal Build</p>
+                                <p class="font-bold text-slate-700 text-xs sm:text-sm">{{ appVersionInfo.buildDate }}</p>
+                                <p v-if="appVersionInfo.otaVersion" class="text-[0.6875rem] font-semibold text-teal-600 mt-1">
+                                    OTA Terpasang: {{ appVersionInfo.otaVersion }}
                                 </p>
                             </div>
                         </div>

@@ -23,6 +23,20 @@ jobs:
       - name: Install dependencies
         run: npm ci --legacy-peer-deps || npm install --legacy-peer-deps
 
+      - name: Prepare Build Version & Metadata
+        run: |
+          VERSION_CODE=$((1000 + ${{ github.run_number }}))
+          VERSION_NAME="1.0.${{ github.run_number }}"
+          BUILD_DATE=$(date -u +"%Y-%m-%dT%H:%M:%SZ")
+          {
+            echo "APP_VERSION_CODE=$VERSION_CODE"
+            echo "APP_VERSION_NAME=$VERSION_NAME"
+            echo "VITE_APP_VERSION=$VERSION_NAME"
+            echo "VITE_APP_VERSION_CODE=$VERSION_CODE"
+            echo "VITE_BUILD_DATE=$BUILD_DATE"
+          } >> "$GITHUB_ENV"
+          echo "Build Version: $VERSION_NAME (versionCode: $VERSION_CODE) at $BUILD_DATE"
+
       - name: Build Web Assets
         run: npm run build
 
@@ -36,35 +50,55 @@ jobs:
           java-version: '21'
           cache: 'gradle'
 
-      - name: Generate Keystore
+      - name: Decode & Verify Release Keystore
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
         run: |
-          keytool -genkey -v -keystore release.keystore -alias waroenklaundry -keyalg RSA -keysize 2048 -validity 10000 -storepass waroenklaundry -keypass waroenklaundry -dname "CN=Waroenk Laundry, OU=IT, O=Waroenk, L=Jakarta, ST=Jakarta, C=ID"
-          mv release.keystore android/app/release.keystore
+          if [ -z "$ANDROID_KEYSTORE_BASE64" ] || [ -z "$KEYSTORE_PASSWORD" ] || [ -z "$KEY_ALIAS" ] || [ -z "$KEY_PASSWORD" ]; then
+            echo "::error::Signing secrets (ANDROID_KEYSTORE_BASE64, KEYSTORE_PASSWORD, KEY_ALIAS, KEY_PASSWORD) belum lengkap di GitHub Secrets! Lihat KEYSTORE-SETUP.md."
+            exit 1
+          fi
+          printf '%s' "$ANDROID_KEYSTORE_BASE64" | tr -d '[:space:]' | base64 --decode > android/app/release.keystore
+          if [ ! -s android/app/release.keystore ]; then
+            echo "::error::Gagal men-decode ANDROID_KEYSTORE_BASE64 menjadi android/app/release.keystore."
+            exit 1
+          fi
+          keytool -list -keystore android/app/release.keystore -storepass "$KEYSTORE_PASSWORD" -alias "$KEY_ALIAS" >/dev/null
+          echo "Keystore valid (versionName=$APP_VERSION_NAME, versionCode=$APP_VERSION_CODE)."
 
       - name: Build Release APK
         working-directory: ./android
+        env:
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
         run: |
           chmod +x gradlew
-          ./gradlew assembleRelease --info > build-log.txt 2>&1 || true
+          set -o pipefail
+          ./gradlew assembleRelease --info 2>&1 | tee build-log.txt
 
       - name: Upload Build Log
+        if: always()
         uses: actions/upload-artifact@v4
         with:
           name: Build-Log
           path: android/build-log.txt
 
-      - name: Commit Build Log
-        if: always()
-        run: |
-          git config --global user.name 'github-actions[bot]'
-          git config --global user.email 'github-actions[bot]@users.noreply.github.com'
-          git add android/build-log.txt
-          git commit -m "chore: save build log [skip ci]" || true
-          git push origin main || true
-
-      - name: Rename APK
+      - name: Rename & Verify APK Signature
         run: |
           mv android/app/build/outputs/apk/release/app-release.apk Waroenk-Laundry-Release.apk
+          echo "=== Verifikasi Versi & Signature APK ==="
+          echo "Build Version: $APP_VERSION_NAME (versionCode: $APP_VERSION_CODE)"
+          BUILD_TOOLS_DIR=$(ls -d "${ANDROID_HOME:-$ANDROID_SDK_ROOT}"/build-tools/* 2>/dev/null | sort -V | tail -n 1 || true)
+          if [ -n "$BUILD_TOOLS_DIR" ] && [ -x "$BUILD_TOOLS_DIR/aapt2" ]; then
+            "$BUILD_TOOLS_DIR/aapt2" dump badging Waroenk-Laundry-Release.apk | head -n 5
+          fi
+          if [ -n "$BUILD_TOOLS_DIR" ] && [ -x "$BUILD_TOOLS_DIR/apksigner" ]; then
+            "$BUILD_TOOLS_DIR/apksigner" verify --print-certs Waroenk-Laundry-Release.apk
+          fi
 
       - name: Upload APK Artifact
         uses: actions/upload-artifact@v4
