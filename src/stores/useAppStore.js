@@ -1,6 +1,20 @@
 import { defineStore } from 'pinia';
 import { initializeApp, getApps } from 'firebase/app';
-import { getDatabase, ref, set, get, onValue, remove, update } from 'firebase/database';
+import {
+    getDatabase,
+    ref,
+    set,
+    get,
+    onValue,
+    remove,
+    update,
+    query,
+    orderByKey,
+    limitToLast,
+    onChildAdded,
+    onChildChanged,
+    onChildRemoved
+} from 'firebase/database';
 import {
     getAuth,
     onAuthStateChanged,
@@ -26,9 +40,22 @@ const firebaseApp = initializeApp(firebaseConfig);
 const database = getDatabase(firebaseApp);
 const auth = getAuth(firebaseApp);
 
+const APP_CACHE_KEY = 'waroenk_app_cache_v1';
+const CACHE_STALE_MS = 5 * 60 * 1000; // Cache > 5 menit dianggap basi bila belum tersinkron ulang
+const FIREBASE_TIMEOUT_MS = 15000;
+const USERS_CHECK_TIMEOUT_MS = 6000;
+const DEFAULT_PRODUKSI_LIMIT = 100;
+const PRODUKSI_STEP_SIZE = 200;
+const MASTER_COLLECTION_KEYS = ['pelanggan', 'waktu', 'kiloan', 'satuan', 'pewangi', 'member', 'users'];
+
 let authStateUnsubscribe = null;
 let activeUsersWatcherUnsubscribe = null;
 let appDataListenerUnsubscribe = null;
+let masterListenersUnsubs = [];
+let produksiListenersUnsubs = [];
+let inFlightInitialPromise = null;
+let cacheSaveTimer = null;
+let networkListenersBound = false;
 
 const getSecondaryAuth = () => {
     const existing = getApps().find(app => app.name === 'secondaryAuthHelper');
@@ -51,6 +78,16 @@ export const useAppStore = defineStore('appData', {
     },
     appConfig: {},
     isLoading: true,
+    isSyncing: false,
+    isUsingCache: false,
+    isDataStale: false,
+    isOffline: typeof navigator !== 'undefined' ? !navigator.onLine : false,
+    cacheSavedAt: 0,
+    hasLoadedAnyData: false,
+    hasFreshSync: false,
+    hasMoreProduksi: false,
+    isLoadingMoreProduksi: false,
+    produksiLimit: DEFAULT_PRODUKSI_LIMIT,
     dataError: '',
     currentUser: null, // For auth (never holds password)
     firebaseUser: null,
@@ -118,90 +155,610 @@ export const useAppStore = defineStore('appData', {
             return idB - idA;
         });
     },
-    async fetchInitialData() {
-        this.isLoading = true;
-        this.dataError = '';
+    withTimeout(promise, ms, timeoutMessage) {
+        let timerId = null;
+        const timeoutPromise = new Promise((_, reject) => {
+            timerId = setTimeout(() => {
+                const err = new Error(timeoutMessage || 'Koneksi ke Firebase habis waktu.');
+                err.code = 'TIMEOUT';
+                reject(err);
+            }, ms);
+        });
+        return Promise.race([promise, timeoutPromise]).finally(() => {
+            if (timerId) clearTimeout(timerId);
+        });
+    },
+    formatFirebaseDataError(error, defaultMessage = 'Gagal terhubung ke Firebase Realtime Database.') {
+        const msgLower = String(error?.message || '').toLowerCase();
+        if (error?.code === 'PERMISSION_DENIED' || msgLower.includes('permission_denied')) {
+            return 'Akses ditolak oleh aturan Firebase RTDB. Pastikan akun aktif dan indeks userRoles sudah tersedia.';
+        }
+        if (error?.code === 'TIMEOUT') {
+            return error.message || 'Koneksi ke Firebase habis waktu (timeout 15 detik). Periksa jaringan Anda lalu coba lagi.';
+        }
+        if (error?.code === 'OFFLINE') {
+            return error.message || 'Tidak ada koneksi internet.';
+        }
+        return error?.message || defaultMessage;
+    },
+    initNetworkListeners() {
+        if (networkListenersBound || typeof window === 'undefined') return;
+        networkListenersBound = true;
+        this.isOffline = typeof navigator !== 'undefined' ? !navigator.onLine : false;
+
+        window.addEventListener('offline', () => {
+            this.isOffline = true;
+            if (this.hasLoadedAnyData) {
+                this.isDataStale = true;
+            }
+        });
+
+        window.addEventListener('online', () => {
+            this.isOffline = false;
+            if (this.firebaseUser && !this.hasFreshSync) {
+                this.fetchInitialData({ force: true, background: this.hasLoadedAnyData });
+            }
+        });
+    },
+    normalizeItemKeys(key, item) {
+        if (!item || typeof item !== 'object') return item;
+        if (key === 'kiloan' && item.Harga_Kg !== undefined && item['Harga/Kg'] === undefined) {
+            const { Harga_Kg, ...rest } = item;
+            return { ...rest, 'Harga/Kg': Harga_Kg };
+        }
+        if (key === 'satuan' && item.Harga_Pcs !== undefined && item['Harga/Pcs'] === undefined) {
+            const { Harga_Pcs, ...rest } = item;
+            return { ...rest, 'Harga/Pcs': Harga_Pcs };
+        }
+        return item;
+    },
+    normalizeProduksiItem(rawItem, fbKey = '') {
+        if (!rawItem || typeof rawItem !== 'object') return null;
+        if (!rawItem.ID && fbKey) {
+            return { ...rawItem, ID: fbKey };
+        }
+        return rawItem;
+    },
+    normalizeCollection(key, rawVal) {
+        if (!rawVal) return [];
+        const list = Array.isArray(rawVal) ? rawVal : Object.values(rawVal);
+        const uniqueMap = {};
+        for (let i = 0; i < list.length; i++) {
+            const rawItem = list[i];
+            if (rawItem && typeof rawItem === 'object' && rawItem.ID) {
+                uniqueMap[rawItem.ID] = this.normalizeItemKeys(key, rawItem);
+            }
+        }
+        return this.sortDataByIdDesc(Object.values(uniqueMap));
+    },
+    stripForLocalCache(sourceData, maxProduksi = null) {
+        const src = sourceData || {};
+        const stripped = {
+            produksi: [],
+            pelanggan: Array.isArray(src.pelanggan) ? src.pelanggan : [],
+            waktu: Array.isArray(src.waktu) ? src.waktu : [],
+            kiloan: Array.isArray(src.kiloan) ? src.kiloan : [],
+            satuan: Array.isArray(src.satuan) ? src.satuan : [],
+            pewangi: Array.isArray(src.pewangi) ? src.pewangi : [],
+            member: Array.isArray(src.member) ? src.member : [],
+            users: [],
+            pengaturan: src.pengaturan && typeof src.pengaturan === 'object' ? src.pengaturan : {}
+        };
+
+        const rawProduksi = Array.isArray(src.produksi) ? src.produksi : [];
+        const targetProduksi = typeof maxProduksi === 'number' ? rawProduksi.slice(0, maxProduksi) : rawProduksi;
+        stripped.produksi = targetProduksi
+            .filter(item => item && typeof item === 'object')
+            .map(item => {
+                // Jangan simpan base64 Foto di localStorage agar ukuran tetap ringan (~100 KB) & muat di kuota storage
+                const { Foto, ...rest } = item;
+                return rest;
+            });
+
+        const rawUsers = Array.isArray(src.users) ? src.users : [];
+        stripped.users = rawUsers
+            .filter(u => u && typeof u === 'object')
+            .map(u => {
+                const { Password, ...rest } = u;
+                return rest;
+            });
+
+        return stripped;
+    },
+    saveLocalCache() {
+        if (typeof localStorage === 'undefined') return false;
+        const now = Date.now();
+        const uid = auth.currentUser?.uid || this.firebaseUser?.uid || '';
+        const writePayload = (maxProduksi) => {
+            const payload = {
+                version: 1,
+                savedAt: now,
+                uid,
+                hasMoreProduksi: Boolean(this.hasMoreProduksi),
+                data: this.stripForLocalCache(this.appData, maxProduksi)
+            };
+            localStorage.setItem(APP_CACHE_KEY, JSON.stringify(payload));
+        };
+
+        try {
+            writePayload(null);
+            this.cacheSavedAt = now;
+            return true;
+        } catch (err) {
+            // Bila localStorage penuh, coba simpan lebih ringkas (50 transaksi terakhir tanpa Foto)
+            try {
+                writePayload(50);
+                this.cacheSavedAt = now;
+                return true;
+            } catch (fallbackErr) {
+                console.warn('Gagal menyimpan cache lokal:', fallbackErr);
+                return false;
+            }
+        }
+    },
+    scheduleCacheSave() {
+        if (cacheSaveTimer) clearTimeout(cacheSaveTimer);
+        cacheSaveTimer = setTimeout(() => {
+            cacheSaveTimer = null;
+            this.saveLocalCache();
+        }, 800);
+    },
+    restoreFromLocalCache() {
+        if (typeof localStorage === 'undefined') return false;
+        try {
+            const raw = localStorage.getItem(APP_CACHE_KEY);
+            if (!raw) return false;
+            const parsed = JSON.parse(raw);
+            if (!parsed || !parsed.data || typeof parsed.data !== 'object') return false;
+
+            const activeUid = auth.currentUser?.uid || this.firebaseUser?.uid || '';
+            if (activeUid && parsed.uid && parsed.uid !== activeUid) {
+                localStorage.removeItem(APP_CACHE_KEY);
+                return false;
+            }
+
+            const cached = parsed.data;
+            this.appData = {
+                produksi: this.sortDataByIdDesc(Array.isArray(cached.produksi) ? cached.produksi : []),
+                pelanggan: Array.isArray(cached.pelanggan) ? cached.pelanggan : [],
+                waktu: Array.isArray(cached.waktu) ? cached.waktu : [],
+                kiloan: Array.isArray(cached.kiloan) ? cached.kiloan : [],
+                satuan: Array.isArray(cached.satuan) ? cached.satuan : [],
+                pewangi: Array.isArray(cached.pewangi) ? cached.pewangi : [],
+                member: Array.isArray(cached.member) ? cached.member : [],
+                users: Array.isArray(cached.users) ? cached.users : [],
+                pengaturan: cached.pengaturan && typeof cached.pengaturan === 'object' ? cached.pengaturan : {}
+            };
+
+            this.cacheSavedAt = Number(parsed.savedAt) || 0;
+            this.hasLoadedAnyData = true;
+            this.isUsingCache = true;
+            this.hasMoreProduksi = Boolean(parsed.hasMoreProduksi);
+            const ageMs = Date.now() - this.cacheSavedAt;
+            const isExpired = !this.cacheSavedAt || ageMs > CACHE_STALE_MS;
+            this.isDataStale = this.isOffline || !this.hasFreshSync || isExpired;
+            return true;
+        } catch (err) {
+            console.warn('Cache lokal rusak, diabaikan:', err);
+            localStorage.removeItem(APP_CACHE_KEY);
+            return false;
+        }
+    },
+    clearLocalCache() {
+        if (cacheSaveTimer) {
+            clearTimeout(cacheSaveTimer);
+            cacheSaveTimer = null;
+        }
+        this.cacheSavedAt = 0;
+        this.isUsingCache = false;
+        this.isDataStale = false;
+        this.hasLoadedAnyData = false;
+        this.hasFreshSync = false;
+        this.hasMoreProduksi = false;
+        this.produksiLimit = DEFAULT_PRODUKSI_LIMIT;
+        this.appData = {
+            produksi: [],
+            pelanggan: [],
+            waktu: [],
+            kiloan: [],
+            satuan: [],
+            pewangi: [],
+            member: [],
+            users: [],
+            pengaturan: {}
+        };
+        if (typeof localStorage !== 'undefined') {
+            localStorage.removeItem(APP_CACHE_KEY);
+        }
+    },
+    cleanupMasterListeners() {
+        if (appDataListenerUnsubscribe) {
+            appDataListenerUnsubscribe();
+            appDataListenerUnsubscribe = null;
+        }
+        while (masterListenersUnsubs.length > 0) {
+            const unsub = masterListenersUnsubs.pop();
+            try {
+                if (typeof unsub === 'function') unsub();
+            } catch (_) {}
+        }
+    },
+    cleanupProduksiListeners() {
+        while (produksiListenersUnsubs.length > 0) {
+            const unsub = produksiListenersUnsubs.pop();
+            try {
+                if (typeof unsub === 'function') unsub();
+            } catch (_) {}
+        }
+    },
+    cleanupRealtimeDataListeners() {
+        this.cleanupMasterListeners();
+        this.cleanupProduksiListeners();
+    },
+    upsertProduksiRecord(item) {
+        if (!item || !item.ID) return;
+        const list = Array.isArray(this.appData.produksi) ? [...this.appData.produksi] : [];
+        const idx = list.findIndex(r => r && r.ID === item.ID);
+        if (idx !== -1) {
+            list[idx] = item;
+        } else {
+            list.push(item);
+        }
+        this.appData.produksi = this.sortDataByIdDesc(list);
+    },
+    removeProduksiRecord(fbKey, id) {
+        const targetId = id || fbKey;
+        if (!targetId || !Array.isArray(this.appData.produksi)) return;
+        const idx = this.appData.produksi.findIndex(r => r && r.ID === targetId);
+        if (idx !== -1) {
+            const list = [...this.appData.produksi];
+            list.splice(idx, 1);
+            this.appData.produksi = list;
+        }
+    },
+    attachMasterListenersAndWait() {
+        this.cleanupMasterListeners();
+
+        const initialPromises = [];
+        const nodes = ['pengaturan', ...MASTER_COLLECTION_KEYS];
+
+        nodes.forEach((nodeKey) => {
+            let settled = false;
+            const nodePromise = new Promise((resolve, reject) => {
+                const unsub = onValue(
+                    ref(database, `appData/${nodeKey}`),
+                    (snapshot) => {
+                        const rawVal = snapshot.exists() ? snapshot.val() : null;
+                        if (nodeKey === 'pengaturan') {
+                            this.appData.pengaturan = rawVal && typeof rawVal === 'object' ? rawVal : {};
+                        } else {
+                            this.appData[nodeKey] = this.normalizeCollection(nodeKey, rawVal);
+                        }
+
+                        if (!settled) {
+                            settled = true;
+                            resolve();
+                        } else {
+                            this.scheduleCacheSave();
+                        }
+                    },
+                    (err) => {
+                        console.warn(`Realtime listener error (${nodeKey}):`, err?.message || err);
+                        if (!settled) {
+                            settled = true;
+                            reject(err);
+                        } else {
+                            this.isDataStale = true;
+                        }
+                    }
+                );
+                masterListenersUnsubs.push(unsub);
+            });
+            initialPromises.push(nodePromise);
+        });
+
+        return this.withTimeout(
+            Promise.all(initialPromises),
+            FIREBASE_TIMEOUT_MS,
+            'Koneksi ke Firebase habis waktu (timeout 15 detik) saat memuat data master. Periksa jaringan Anda lalu coba lagi.'
+        );
+    },
+    attachProduksiListenerAndWait(targetLimit = DEFAULT_PRODUKSI_LIMIT) {
+        this.cleanupProduksiListeners();
+
+        const prodQuery = query(
+            ref(database, 'appData/produksi'),
+            orderByKey(),
+            limitToLast(targetLimit + 1)
+        );
+
+        let initialSeeded = false;
+        let settled = false;
+
+        const seedPromise = new Promise((resolve, reject) => {
+            const unsubValue = onValue(
+                prodQuery,
+                (snapshot) => {
+                    if (initialSeeded) return;
+                    initialSeeded = true;
+
+                    const entries = [];
+                    if (snapshot.exists()) {
+                        snapshot.forEach((child) => {
+                            const val = child.val();
+                            if (val && typeof val === 'object') {
+                                entries.push([child.key, val]);
+                            }
+                        });
+                    }
+
+                    const hasMore = entries.length > targetLimit;
+                    const sliced = hasMore ? entries.slice(entries.length - targetLimit) : entries;
+                    const normalized = sliced
+                        .map(([fbKey, val]) => this.normalizeProduksiItem(val, fbKey))
+                        .filter(Boolean);
+
+                    this.appData.produksi = this.sortDataByIdDesc(normalized);
+                    this.hasMoreProduksi = hasMore;
+
+                    // Lepas listener full-list segera setelah muat awal; perubahan berikutnya ditangani per-record via onChild*
+                    queueMicrotask(() => {
+                        try {
+                            unsubValue();
+                        } catch (_) {}
+                    });
+
+                    if (!settled) {
+                        settled = true;
+                        resolve();
+                    }
+                },
+                (err) => {
+                    console.warn('Realtime listener error (produksi):', err?.message || err);
+                    if (!settled) {
+                        settled = true;
+                        reject(err);
+                    } else {
+                        this.isDataStale = true;
+                    }
+                }
+            );
+            produksiListenersUnsubs.push(unsubValue);
+
+            const handleChildError = (err) => {
+                console.warn('Child listener error (produksi):', err?.message || err);
+                this.isDataStale = true;
+            };
+
+            const unsubAdded = onChildAdded(
+                prodQuery,
+                (childSnap) => {
+                    if (!initialSeeded) return;
+                    const item = this.normalizeProduksiItem(childSnap.val(), childSnap.key);
+                    if (!item) return;
+                    this.upsertProduksiRecord(item);
+                    this.scheduleCacheSave();
+                },
+                handleChildError
+            );
+
+            const unsubChanged = onChildChanged(
+                prodQuery,
+                (childSnap) => {
+                    if (!initialSeeded) return;
+                    const item = this.normalizeProduksiItem(childSnap.val(), childSnap.key);
+                    if (!item) return;
+                    this.upsertProduksiRecord(item);
+                    this.scheduleCacheSave();
+                },
+                handleChildError
+            );
+
+            const unsubRemoved = onChildRemoved(
+                prodQuery,
+                (childSnap) => {
+                    if (!initialSeeded) return;
+                    const val = childSnap.val();
+                    this.removeProduksiRecord(childSnap.key, val?.ID);
+                    this.scheduleCacheSave();
+                },
+                handleChildError
+            );
+
+            produksiListenersUnsubs.push(unsubAdded, unsubChanged, unsubRemoved);
+        });
+
+        return this.withTimeout(
+            seedPromise,
+            FIREBASE_TIMEOUT_MS,
+            'Memuat transaksi ke Firebase habis waktu (timeout 15 detik). Periksa jaringan Anda lalu coba lagi.'
+        );
+    },
+    async syncFromFirebase({ force = false } = {}) {
+        if (inFlightInitialPromise && !force) {
+            return await inFlightInitialPromise;
+        }
+
+        const runSync = async () => {
+            this.isSyncing = true;
+            this.dataError = '';
+            try {
+                // Tahap 1: Muat data kecil (pengaturan, users, & master layanan/pelanggan) lebih dulu
+                await this.attachMasterListenersAndWait();
+                this.hasLoadedAnyData = true;
+                this.isLoading = false;
+
+                // Tahap 2: Muat transaksi terbaru terbatas (limitToLast) + listener per-record
+                await this.attachProduksiListenerAndWait(this.produksiLimit);
+                this.hasFreshSync = true;
+                this.isUsingCache = false;
+                this.isDataStale = false;
+                this.isOffline = false;
+                this.dataError = '';
+                this.saveLocalCache();
+            } catch (error) {
+                console.error('Gagal memuat data dari Firebase RTDB:', error);
+                this.dataError = this.formatFirebaseDataError(error);
+                this.hasFreshSync = false;
+                if (this.hasLoadedAnyData) {
+                    // Tetap tampilkan data cache / Tahap 1 dengan indikator belum terbaru
+                    this.isDataStale = true;
+                } else {
+                    this.cleanupRealtimeDataListeners();
+                }
+            } finally {
+                this.isLoading = false;
+                this.isSyncing = false;
+                inFlightInitialPromise = null;
+            }
+        };
+
+        inFlightInitialPromise = runSync();
+        return await inFlightInitialPromise;
+    },
+    async fetchInitialData({ force = false, background = false } = {}) {
+        this.initNetworkListeners();
+        if (!this.hasLoadedAnyData && !background) {
+            this.isLoading = true;
+        }
+
         try {
             const fbUser = await this.waitForAuthReady();
             if (!fbUser) {
-                // Belum login: hentikan loading tanpa membaca RTDB agar tidak melanggar rules auth != null
+                // Belum login: hentikan loading dan pastikan cache bersih tanpa membaca RTDB
+                this.cleanupRealtimeDataListeners();
+                this.clearLocalCache();
+                this.dataError = '';
                 return;
             }
 
-            const snapshot = await get(ref(database, 'appData'));
-            if (snapshot.exists()) {
-                console.log("⚡ Memuat dari Firebase RTDB");
-                let restored = this.restoreFbKeys(snapshot.val());
-                
-                ['produksi', 'pelanggan', 'waktu', 'kiloan', 'satuan', 'pewangi', 'member', 'users'].forEach((k) => {
-                    if (restored[k]) {
-                        if (!Array.isArray(restored[k])) restored[k] = Object.values(restored[k]);
-                        
-                        // Deduplicate by ID
-                        let uniqueMap = {};
-                        restored[k].forEach(item => {
-                            if (item && item.ID) {
-                                uniqueMap[item.ID] = item;
-                            }
-                        });
-                        restored[k] = Object.values(uniqueMap);
-                        restored[k] = this.sortDataByIdDesc(restored[k]);
-                    }
-                });
-                
-                this.appData = restored;
-                this.setupRealtimeListener();
-            } else {
-                console.warn("Data appData di Firebase RTDB masih kosong");
-                this.dataError = 'Data di Firebase Realtime Database masih kosong.';
-                this.setupRealtimeListener();
-                if (typeof window !== 'undefined') {
-                    window.alert(this.dataError);
-                }
+            const restoredNow = !force && !this.hasLoadedAnyData ? this.restoreFromLocalCache() : false;
+            const hasCache = restoredNow || (!force && this.isUsingCache && this.hasLoadedAnyData);
+            if (hasCache) {
+                this.isLoading = false;
             }
-        } catch (error) {
-            console.error("Gagal memuat data dari Firebase RTDB:", error);
-            const msg = error?.code === 'PERMISSION_DENIED' || String(error?.message || '').toLowerCase().includes('permission_denied')
-                ? 'Akses ditolak oleh aturan Firebase RTDB. Pastikan akun aktif dan indeks userRoles sudah tersedia.'
-                : (error?.message || 'Gagal terhubung ke Firebase Realtime Database.');
-            this.dataError = msg;
-            this.isLoading = false;
-            if (typeof window !== 'undefined' && window.confirm(`${msg}\n\nCoba muat ulang sekarang?`)) {
-                return await this.fetchInitialData();
+
+            if (typeof navigator !== 'undefined' && !navigator.onLine) {
+                this.isOffline = true;
+                if (this.hasLoadedAnyData) {
+                    this.isDataStale = true;
+                    this.dataError = '';
+                } else {
+                    this.dataError = 'Tidak ada koneksi internet dan belum ada data lokal tersimpan.';
+                }
+                return;
+            }
+
+            if (hasCache && !force && !background) {
+                // Cache sudah tampil seketika: sinkronisasi berjalan di latar belakang tanpa memblokir UI
+                this.syncFromFirebase({ force: false });
+                return;
+            }
+
+            await this.syncFromFirebase({ force });
+        } catch (err) {
+            console.error('Terjadi kesalahan saat menyiapkan data awal:', err);
+            this.dataError = this.formatFirebaseDataError(err);
+            if (this.hasLoadedAnyData) {
+                this.isDataStale = true;
             }
         } finally {
             this.isLoading = false;
         }
     },
     setupRealtimeListener() {
-        if (appDataListenerUnsubscribe) {
-            appDataListenerUnsubscribe();
-            appDataListenerUnsubscribe = null;
+        const fbUser = auth.currentUser || this.firebaseUser;
+        if (!fbUser) return;
+        return this.syncFromFirebase({ force: true });
+    },
+    async loadMoreProduksi() {
+        if (this.isLoadingMoreProduksi || !this.hasMoreProduksi) return;
+        const fbUser = auth.currentUser || (await this.waitForAuthReady());
+        if (!fbUser) return;
+
+        if (typeof navigator !== 'undefined' && !navigator.onLine) {
+            this.isOffline = true;
+            this.isDataStale = true;
+            this.dataError = 'Sedang offline. Hubungkan ke internet untuk memuat transaksi lebih lama.';
+            return;
         }
-        appDataListenerUnsubscribe = onValue(ref(database, 'appData'), (snapshot) => {
-            if (snapshot.exists()) {
-                this.dataError = '';
-                let restored = this.restoreFbKeys(snapshot.val());
-                ['produksi', 'pelanggan', 'waktu', 'kiloan', 'satuan', 'pewangi', 'member', 'users'].forEach((k) => {
-                    if (restored[k]) {
-                        if (!Array.isArray(restored[k])) restored[k] = Object.values(restored[k]);
-                        
-                        // Deduplicate by ID to prevent ghost records from numeric keys
-                        let uniqueMap = {};
-                        restored[k].forEach(item => {
-                            if (item && item.ID) {
-                                uniqueMap[item.ID] = item;
-                            }
-                        });
-                        restored[k] = Object.values(uniqueMap);
-                        restored[k] = this.sortDataByIdDesc(restored[k]);
-                    }
-                });
-                this.appData = restored;
+
+        const prevLimit = this.produksiLimit;
+        const nextLimit = prevLimit + PRODUKSI_STEP_SIZE;
+        this.isLoadingMoreProduksi = true;
+        this.dataError = '';
+        try {
+            await this.attachProduksiListenerAndWait(nextLimit);
+            this.produksiLimit = nextLimit;
+            this.hasFreshSync = true;
+            this.isUsingCache = false;
+            this.isDataStale = false;
+            this.saveLocalCache();
+        } catch (err) {
+            console.warn('Gagal memuat transaksi tambahan:', err);
+            this.isDataStale = true;
+            this.dataError = this.formatFirebaseDataError(err, 'Gagal memuat transaksi lebih lama.');
+            try {
+                await this.attachProduksiListenerAndWait(prevLimit);
+            } catch (_) {
+                this.cleanupProduksiListeners();
             }
-        }, (err) => {
-            console.warn("Realtime listener error:", err?.message || err);
-        });
+        } finally {
+            this.isLoadingMoreProduksi = false;
+        }
+    },
+    async softRefresh() {
+        this.initNetworkListeners();
+        const fbUser = await this.waitForAuthReady();
+        if (!fbUser) {
+            this.isLoading = false;
+            return;
+        }
+
+        if (typeof navigator !== 'undefined' && !navigator.onLine) {
+            this.isOffline = true;
+            this.isDataStale = true;
+            if (!this.hasLoadedAnyData) {
+                this.restoreFromLocalCache();
+            }
+            this.isLoading = false;
+            return;
+        }
+
+        const listenersReady =
+            this.hasFreshSync &&
+            !this.isDataStale &&
+            masterListenersUnsubs.length > 0 &&
+            produksiListenersUnsubs.length > 0;
+
+        if (!listenersReady) {
+            return await this.fetchInitialData({ force: true, background: this.hasLoadedAnyData });
+        }
+
+        // Listener realtime sudah aktif & tersinkron: hindari unduh penuh ulang 7+ MB transaksi
+        this.isSyncing = true;
+        this.dataError = '';
+        try {
+            const snap = await this.withTimeout(
+                get(ref(database, 'appData/pengaturan')),
+                8000,
+                'Refresh ringan timeout (8 detik). Data tetap berasal dari cache/listener.'
+            );
+            if (snap.exists()) {
+                this.appData.pengaturan = snap.val() || {};
+            }
+            this.isOffline = false;
+            this.isDataStale = false;
+            this.isUsingCache = false;
+            this.hasFreshSync = true;
+            this.scheduleCacheSave();
+        } catch (err) {
+            console.warn('Refresh ringan gagal:', err);
+            this.isDataStale = true;
+            this.dataError = this.formatFirebaseDataError(err, 'Gagal memverifikasi pembaruan ke server.');
+        } finally {
+            this.isSyncing = false;
+        }
     },
     async updateSettings(settings) {
         try {
@@ -335,6 +892,8 @@ export const useAppStore = defineStore('appData', {
             activeUsersWatcherUnsubscribe();
             activeUsersWatcherUnsubscribe = null;
         }
+        this.cleanupRealtimeDataListeners();
+        this.clearLocalCache();
         this.currentUser = null;
         localStorage.removeItem('zettbotUserAuth');
         if (message) {
@@ -380,7 +939,16 @@ export const useAppStore = defineStore('appData', {
         });
     },
     async fetchUsersRawFromDb() {
-        const snap = await get(ref(database, 'appData/users'));
+        if (typeof navigator !== 'undefined' && !navigator.onLine) {
+            const err = new Error('Tidak ada koneksi internet untuk memeriksa akun.');
+            err.code = 'OFFLINE';
+            throw err;
+        }
+        const snap = await this.withTimeout(
+            get(ref(database, 'appData/users')),
+            USERS_CHECK_TIMEOUT_MS,
+            'Pemeriksaan data user ke Firebase timeout.'
+        );
         if (!snap.exists()) return [];
         const rawVal = snap.val();
         return Object.entries(rawVal)
@@ -411,6 +979,9 @@ export const useAppStore = defineStore('appData', {
             }
         } catch (e) {
             console.warn('Gagal memeriksa profil user ke RTDB, mencoba cache lokal:', e);
+            if (!this.appData.users?.length) {
+                this.restoreFromLocalCache();
+            }
             matchedRecord = (this.appData.users || []).find(u => u && String(u.UID || '') === String(fbUser.uid)) || null;
         }
 
@@ -661,10 +1232,7 @@ export const useAppStore = defineStore('appData', {
             activeUsersWatcherUnsubscribe();
             activeUsersWatcherUnsubscribe = null;
         }
-        if (appDataListenerUnsubscribe) {
-            appDataListenerUnsubscribe();
-            appDataListenerUnsubscribe = null;
-        }
+        this.cleanupRealtimeDataListeners();
         try {
             await signOut(auth);
         } catch (e) {

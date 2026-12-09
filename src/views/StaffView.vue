@@ -224,7 +224,7 @@ const forceRefresh = async () => {
 
     try {
         const minDelay = new Promise(resolve => setTimeout(resolve, 800));
-        await Promise.all([store.fetchInitialData(), minDelay]);
+        await Promise.all([store.softRefresh(), minDelay]);
     } finally {
         isRefreshing.value = false;
         pullDistance.value = 0;

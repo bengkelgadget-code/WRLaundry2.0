@@ -13,7 +13,11 @@ const emit = defineEmits(['toggleSidebar']);
 const store = useAppStore();
 
 const refreshData = () => {
-    store.fetchInitialData();
+    store.softRefresh();
+};
+
+const loadMoreData = () => {
+    store.loadMoreProduksi();
 };
 </script>
 
@@ -26,12 +30,22 @@ const refreshData = () => {
             <h1 class="text-xl font-black text-slate-800 tracking-tight">{{ title }}</h1>
         </div>
         <div class="flex items-center space-x-2">
+            <button
+                v-if="store.hasMoreProduksi"
+                @click="loadMoreData"
+                :disabled="store.isLoadingMoreProduksi"
+                class="flex items-center gap-1.5 text-teal-700 hover:text-teal-800 bg-teal-50 hover:bg-teal-100 border border-teal-200 px-2.5 py-2 rounded-xl text-xs font-bold shadow-sm active:scale-95 transition disabled:opacity-60"
+                title="Muat 200 transaksi lebih lama"
+            >
+                <i :class="['ph-bold text-sm', store.isLoadingMoreProduksi ? 'ph-spinner animate-spin' : 'ph-clock-counter-clockwise']"></i>
+                <span class="hidden sm:inline">{{ store.isLoadingMoreProduksi ? 'Memuat...' : 'Muat +200' }}</span>
+            </button>
             <button @click="store.isBluetoothModalOpen = true" class="relative text-slate-500 hover:text-teal-600 transition-colors p-2.5 bg-slate-100 rounded-xl hover:bg-slate-200 shadow-sm active:scale-95" title="Bluetooth Printer">
                 <i class="ph-bold ph-printer text-xl"></i>
                 <div v-if="store.connectedPrinter" class="absolute -top-1 -right-1 w-3.5 h-3.5 bg-emerald-500 border-2 border-slate-100 rounded-full"></div>
             </button>
-            <button @click="refreshData" class="text-slate-500 hover:text-slate-800 transition-colors p-2.5 bg-slate-100 rounded-xl hover:bg-slate-200 shadow-sm active:scale-95" title="Refresh Data">
-                <i :class="['ph-bold ph-arrows-clockwise text-xl', store.isLoading ? 'animate-spin' : '']"></i>
+            <button @click="refreshData" :disabled="store.isLoading || store.isSyncing" class="text-slate-500 hover:text-slate-800 transition-colors p-2.5 bg-slate-100 rounded-xl hover:bg-slate-200 shadow-sm active:scale-95 disabled:opacity-60" title="Refresh Data">
+                <i :class="['ph-bold ph-arrows-clockwise text-xl', (store.isLoading || store.isSyncing) ? 'animate-spin' : '']"></i>
             </button>
         </div>
         
