@@ -23,6 +23,8 @@ const formData = ref({
 
 const isSaving = ref(false);
 const saveSuccess = ref(false);
+const logoError = ref('');
+const MAX_LOGO_SIZE_BYTES = 1 * 1024 * 1024; // 1MB
 
 const formatBuildTimestamp = (raw) => {
     if (!raw) return '-';
@@ -100,11 +102,24 @@ onMounted(async () => {
 });
 
 const handleImageUpload = (event) => {
-    const file = event.target.files[0];
+    const inputEl = event.target;
+    const file = inputEl?.files?.[0];
     if (!file) return;
 
+    logoError.value = '';
+
     if (!file.type.startsWith('image/')) {
-        alert('File harus berupa gambar (JPG/PNG).');
+        logoError.value = 'File harus berupa gambar (JPG/PNG).';
+        alert(logoError.value);
+        inputEl.value = '';
+        return;
+    }
+
+    if (file.size > MAX_LOGO_SIZE_BYTES) {
+        const sizeMb = (file.size / (1024 * 1024)).toFixed(2);
+        logoError.value = `Ukuran file (${sizeMb} MB) melebihi batas maksimal 1 MB. Pilih gambar yang lebih kecil.`;
+        alert(logoError.value);
+        inputEl.value = '';
         return;
     }
 
@@ -117,6 +132,7 @@ const handleImageUpload = (event) => {
 
 const clearLogo = () => {
     formData.value.logo = '';
+    logoError.value = '';
 };
 
 const saveSettings = async () => {
@@ -210,6 +226,10 @@ const saveSettings = async () => {
                                     <i class="ph-bold ph-upload-simple mr-2 text-lg"></i> Pilih Gambar
                                 </label>
                                 <p class="text-[0.6875rem] font-semibold text-slate-400 mt-3 bg-slate-50 p-2 rounded-lg inline-block border border-slate-100">Format: JPG, PNG. Max: 1MB.</p>
+                                <p v-if="logoError" class="text-xs font-bold text-rose-600 mt-2 flex items-start gap-1.5">
+                                    <i class="ph-bold ph-warning-circle text-sm shrink-0 mt-0.5"></i>
+                                    <span>{{ logoError }}</span>
+                                </p>
                             </div>
                         </div>
                     </div>

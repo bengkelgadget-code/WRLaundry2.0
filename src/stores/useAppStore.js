@@ -10,8 +10,6 @@ import {
     updatePassword
 } from 'firebase/auth';
 
-const GAS_URL = "https://script.google.com/macros/s/AKfycbw4LsV2mB_x517QfNxQtA4AQmdYzyaUNPp0KCcC1F-_o-0wJtUaKYvdlqKmZcWBKq4Cyw/exec";
-
 const firebaseConfig = {
     apiKey: "AIzaSyBbTTYAroluZ3UYMPgnoxLYn1aqPFq9Wik",
     authDomain: "kasirwaroeng-laundry.firebaseapp.com",
@@ -30,6 +28,7 @@ const auth = getAuth(firebaseApp);
 
 let authStateUnsubscribe = null;
 let activeUsersWatcherUnsubscribe = null;
+let appDataListenerUnsubscribe = null;
 
 const getSecondaryAuth = () => {
     const existing = getApps().find(app => app.name === 'secondaryAuthHelper');
@@ -52,6 +51,7 @@ export const useAppStore = defineStore('appData', {
     },
     appConfig: {},
     isLoading: true,
+    dataError: '',
     currentUser: null, // For auth (never holds password)
     firebaseUser: null,
     authReady: false,
@@ -120,11 +120,17 @@ export const useAppStore = defineStore('appData', {
     },
     async fetchInitialData() {
         this.isLoading = true;
+        this.dataError = '';
         try {
-            // First try Firebase for instant data
+            const fbUser = await this.waitForAuthReady();
+            if (!fbUser) {
+                // Belum login: hentikan loading tanpa membaca RTDB agar tidak melanggar rules auth != null
+                return;
+            }
+
             const snapshot = await get(ref(database, 'appData'));
-            if (snapshot.exists() && snapshot.val().produksi) {
-                console.log("⚡ Memuat dari Firebase Instan");
+            if (snapshot.exists()) {
+                console.log("⚡ Memuat dari Firebase RTDB");
                 let restored = this.restoreFbKeys(snapshot.val());
                 
                 ['produksi', 'pelanggan', 'waktu', 'kiloan', 'satuan', 'pewangi', 'member', 'users'].forEach((k) => {
@@ -144,23 +150,37 @@ export const useAppStore = defineStore('appData', {
                 });
                 
                 this.appData = restored;
-                this.isLoading = false;
-                
-                // Set up real-time listener
                 this.setupRealtimeListener();
             } else {
-                console.log("Memuat dari GAS (Firebase Kosong)");
-                await this.fetchFromGas();
+                console.warn("Data appData di Firebase RTDB masih kosong");
+                this.dataError = 'Data di Firebase Realtime Database masih kosong.';
                 this.setupRealtimeListener();
+                if (typeof window !== 'undefined') {
+                    window.alert(this.dataError);
+                }
             }
         } catch (error) {
-            console.error("Firebase error, fallback to GAS", error);
-            await this.fetchFromGas();
+            console.error("Gagal memuat data dari Firebase RTDB:", error);
+            const msg = error?.code === 'PERMISSION_DENIED' || String(error?.message || '').toLowerCase().includes('permission_denied')
+                ? 'Akses ditolak oleh aturan Firebase RTDB. Pastikan akun aktif dan indeks userRoles sudah tersedia.'
+                : (error?.message || 'Gagal terhubung ke Firebase Realtime Database.');
+            this.dataError = msg;
+            this.isLoading = false;
+            if (typeof window !== 'undefined' && window.confirm(`${msg}\n\nCoba muat ulang sekarang?`)) {
+                return await this.fetchInitialData();
+            }
+        } finally {
+            this.isLoading = false;
         }
     },
     setupRealtimeListener() {
-        onValue(ref(database, 'appData'), (snapshot) => {
+        if (appDataListenerUnsubscribe) {
+            appDataListenerUnsubscribe();
+            appDataListenerUnsubscribe = null;
+        }
+        appDataListenerUnsubscribe = onValue(ref(database, 'appData'), (snapshot) => {
             if (snapshot.exists()) {
+                this.dataError = '';
                 let restored = this.restoreFbKeys(snapshot.val());
                 ['produksi', 'pelanggan', 'waktu', 'kiloan', 'satuan', 'pewangi', 'member', 'users'].forEach((k) => {
                     if (restored[k]) {
@@ -179,6 +199,8 @@ export const useAppStore = defineStore('appData', {
                 });
                 this.appData = restored;
             }
+        }, (err) => {
+            console.warn("Realtime listener error:", err?.message || err);
         });
     },
     async updateSettings(settings) {
@@ -188,20 +210,6 @@ export const useAppStore = defineStore('appData', {
         } catch (error) {
             console.error("Failed to update settings in Firebase", error);
             throw error;
-        }
-    },
-    async fetchFromGas() {
-        try {
-            const res = await fetch(GAS_URL + "?action=getInitialData");
-            const data = await res.json();
-            if (data && data.success) {
-                this.appData = data.data;
-                this.isLoading = false;
-                await set(ref(database, 'appData'), this.sanitizeFbKeys(this.appData));
-            }
-        } catch (error) {
-            console.error("Gagal load dari GAS", error);
-            this.isLoading = false;
         }
     },
     async saveRecord(sheet, dataObj) {
@@ -230,14 +238,6 @@ export const useAppStore = defineStore('appData', {
         
         await set(ref(database, `appData/${key}/${dataObj.ID}`), this.sanitizeFbKeys(dataObj));
         
-        fetch(GAS_URL, { 
-            method: 'POST', 
-            redirect: 'follow',
-            keepalive: true, 
-            headers: { 'Content-Type': 'text/plain;charset=utf-8' }, 
-            body: JSON.stringify({ action: 'saveRecord', payload: {sheetName: sheet, data: dataObj} }) 
-        }).catch(e => console.warn("GAS sync failed", e));
-        
         return dataObj;
     },
     async updateRecord(sheet, id, dataObj) {
@@ -250,14 +250,6 @@ export const useAppStore = defineStore('appData', {
             this.appData[key] = this.sortDataByIdDesc(this.appData[key]);
             
             await update(ref(database, `appData/${key}/${id}`), this.sanitizeFbKeys(dataObj));
-            
-            fetch(GAS_URL, { 
-                method: 'POST', 
-                redirect: 'follow',
-                keepalive: true, 
-                headers: { 'Content-Type': 'text/plain;charset=utf-8' }, 
-                body: JSON.stringify({ action: 'updateRecord', payload: {sheetName: sheet, id: id, data: dataObj} }) 
-            }).catch(e => console.warn("GAS sync failed", e));
             return true;
         }
         return false;
@@ -266,44 +258,16 @@ export const useAppStore = defineStore('appData', {
         let key = sheet.toLowerCase().replace('layanan', '');
         if (!this.appData[key]) return false;
         
-        let fullUpdatedRecords = [];
-        
         for (const req of updatesArray) {
             let idx = this.appData[key].findIndex(r => r.ID === req.id);
             if (idx !== -1) {
-                // Update local state completely with full object
                 let fullObj = { ...this.appData[key][idx], ...req.data, ID: req.id };
                 this.appData[key][idx] = fullObj;
-                fullUpdatedRecords.push(fullObj);
-                
-                // Update Firebase at record level (same exact path and method as single updateRecord)
-                try {
-                    await update(ref(database, `appData/${key}/${req.id}`), this.sanitizeFbKeys(fullObj));
-                } catch (e) {
-                    console.error(`Firebase update failed for ${req.id}`, e);
-                }
+                await update(ref(database, `appData/${key}/${req.id}`), this.sanitizeFbKeys(fullObj));
             }
         }
         
         this.appData[key] = this.sortDataByIdDesc(this.appData[key]);
-        
-        // Synchronize with Google Apps Script sequentially using full objects
-        // Sending full object prevents GAS from creating duplicate rows due to missing fields like ID
-        // Sending sequentially prevents race conditions and conflicts in Google Sheets
-        for (const fullObj of fullUpdatedRecords) {
-            try {
-                await fetch(GAS_URL, { 
-                    method: 'POST', 
-                    redirect: 'follow',
-                    keepalive: true, 
-                    headers: { 'Content-Type': 'text/plain;charset=utf-8' }, 
-                    body: JSON.stringify({ action: 'updateRecord', payload: {sheetName: sheet, id: fullObj.ID, data: fullObj} }) 
-                });
-            } catch (e) {
-                console.warn("GAS sync failed for " + fullObj.ID, e);
-            }
-        }
-        
         return true;
     },
     async deleteRecord(sheet, id) {
@@ -313,16 +277,7 @@ export const useAppStore = defineStore('appData', {
         let idx = this.appData[key].findIndex(r => r.ID === id);
         if (idx !== -1) {
             this.appData[key].splice(idx, 1);
-            
             await remove(ref(database, `appData/${key}/${id}`));
-            
-            fetch(GAS_URL, { 
-                method: 'POST', 
-                redirect: 'follow',
-                keepalive: true, 
-                headers: { 'Content-Type': 'text/plain;charset=utf-8' }, 
-                body: JSON.stringify({ action: 'deleteRecord', payload: {sheetName: sheet, id: id} }) 
-            }).catch(e => console.warn("GAS sync failed", e));
             return true;
         }
         return false;
@@ -502,6 +457,47 @@ export const useAppStore = defineStore('appData', {
             this.setCurrentUserSession(matchedRecord);
         });
     },
+    async syncUserRoleIndexEntry(userRecord) {
+        if (!userRecord || !userRecord.UID) return;
+        const uid = String(userRecord.UID).trim();
+        const userId = String(userRecord.ID || '').trim();
+        const role = this.normalizeUserRole(userRecord.Role);
+        const active = this.isUserActive(userRecord);
+        const roleRef = ref(database, `appData/userRoles/${uid}`);
+
+        if (active && role && userId) {
+            await set(roleRef, { userId, role });
+        } else {
+            await remove(roleRef);
+        }
+    },
+    async ensureUserRolesIndexSeeded(entries = null) {
+        try {
+            const list = entries || await this.fetchUsersRawFromDb();
+            const rolesSnap = await get(ref(database, 'appData/userRoles'));
+            const existingRoles = rolesSnap.exists() ? (rolesSnap.val() || {}) : {};
+
+            for (const entry of list) {
+                const u = entry?.data;
+                if (!u || !u.UID) continue;
+                const uid = String(u.UID).trim();
+                const userId = String(u.ID || '').trim();
+                const role = this.normalizeUserRole(u.Role);
+                const active = this.isUserActive(u);
+                const curr = existingRoles[uid];
+
+                if (active && role && userId) {
+                    if (!curr || curr.userId !== userId || curr.role !== role) {
+                        await set(ref(database, `appData/userRoles/${uid}`), { userId, role });
+                    }
+                } else if (curr) {
+                    await remove(ref(database, `appData/userRoles/${uid}`));
+                }
+            }
+        } catch (err) {
+            console.warn('Gagal menyinkronkan indeks appData/userRoles:', err?.message || err);
+        }
+    },
     async persistUserPatch(fbKey, id, patchObj) {
         if (!this.appData.users) this.appData.users = [];
         const idx = this.appData.users.findIndex(r => r && String(r.ID) === String(id));
@@ -518,13 +514,13 @@ export const useAppStore = defineStore('appData', {
         const targetKey = fbKey || id;
         await update(ref(database, `appData/users/${targetKey}`), this.sanitizeFbKeys(patchObj));
 
-        fetch(GAS_URL, {
-            method: 'POST',
-            redirect: 'follow',
-            keepalive: true,
-            headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-            body: JSON.stringify({ action: 'updateRecord', payload: { sheetName: 'Users', id: id, data: mergedRecord } })
-        }).catch(e => console.warn('GAS user sync failed', e));
+        if (mergedRecord.UID) {
+            try {
+                await this.syncUserRoleIndexEntry(mergedRecord);
+            } catch (err) {
+                console.warn('Gagal memperbarui indeks userRoles:', err?.message || err);
+            }
+        }
 
         return mergedRecord;
     },
@@ -535,53 +531,23 @@ export const useAppStore = defineStore('appData', {
             throw new Error('Username dan password wajib diisi!');
         }
 
+        const internalAuthEmail = this.usernameToSyntheticEmail(cleanUsername);
+        if (!internalAuthEmail) {
+            throw new Error('Username akun tidak valid untuk proses autentikasi.');
+        }
+
         this.authError = '';
         this.isMigratingAuth = true;
 
         try {
-            let entries = [];
-            try {
-                entries = await this.fetchUsersRawFromDb();
-            } catch (err) {
-                console.warn('Gagal mengambil data users dari RTDB saat login:', err);
-            }
-            if (entries.length === 0 && Array.isArray(this.appData.users) && this.appData.users.length > 0) {
-                entries = this.appData.users.map(u => ({ fbKey: u.ID, data: u }));
-            }
-
-            const matchedEntry = entries.find(e =>
-                String(e.data?.Username || '').trim().toLowerCase() === cleanUsername.toLowerCase()
-            );
-
-            if (!matchedEntry) {
-                throw new Error('Username atau password salah!');
-            }
-
-            const userRecord = matchedEntry.data;
-
-            if (!this.isUserActive(userRecord)) {
-                throw new Error('Akun Anda sedang dinonaktifkan. Hubungi Admin.');
-            }
-
-            const role = this.normalizeUserRole(userRecord.Role);
-            if (!role) {
-                throw new Error('Role akun belum diatur atau tidak valid. Hubungi Admin.');
-            }
-
-            const internalAuthEmail = this.usernameToSyntheticEmail(userRecord.Username);
-            if (!internalAuthEmail) {
-                throw new Error('Username akun tidak valid untuk proses autentikasi.');
-            }
-
             let fbUser = null;
+            let matchedEntry = null;
             let needMigrateDb = false;
 
             try {
+                // Login Firebase Auth lebih dulu agar RTDB rules (auth != null) mengizinkan membaca data users
                 const cred = await signInWithEmailAndPassword(auth, internalAuthEmail, rawPassword);
                 fbUser = cred.user;
-                if (userRecord.UID !== fbUser.uid || userRecord.Password !== 'MIGRATED') {
-                    needMigrateDb = true;
-                }
             } catch (authErr) {
                 const errCode = authErr?.code || '';
                 if (errCode === 'auth/configuration-not-found' || errCode === 'auth/operation-not-allowed') {
@@ -601,34 +567,73 @@ export const useAppStore = defineStore('appData', {
                     'auth/invalid-login-credentials'
                 ].includes(errCode);
 
-                const isUnmigratedUser = !userRecord.UID && userRecord.Password && String(userRecord.Password) !== 'MIGRATED';
-
-                if (isCredentialMiss && isUnmigratedUser && rawPassword === String(userRecord.Password)) {
-                    if (rawPassword.length < 6) {
-                        throw new Error('Password lama kurang dari 6 karakter dan tidak memenuhi syarat Firebase Auth. Minta Admin membuatkan password baru minimal 6 karakter.');
-                    }
+                if (isCredentialMiss) {
+                    let preAuthEntries = [];
                     try {
-                        const cred = await createUserWithEmailAndPassword(auth, internalAuthEmail, rawPassword);
-                        fbUser = cred.user;
-                        needMigrateDb = true;
-                    } catch (createErr) {
-                        if (createErr?.code === 'auth/email-already-in-use') {
-                            throw new Error('Username atau password salah!');
+                        preAuthEntries = await this.fetchUsersRawFromDb();
+                    } catch (e) {
+                        preAuthEntries = [];
+                    }
+
+                    matchedEntry = preAuthEntries.find(e =>
+                        String(e.data?.Username || '').trim().toLowerCase() === cleanUsername.toLowerCase()
+                    );
+                    const candidate = matchedEntry?.data;
+                    const isUnmigratedUser = candidate && !candidate.UID && candidate.Password && String(candidate.Password) !== 'MIGRATED';
+
+                    if (isUnmigratedUser && rawPassword === String(candidate.Password)) {
+                        if (!this.isUserActive(candidate)) {
+                            throw new Error('Akun Anda sedang dinonaktifkan. Hubungi Admin.');
                         }
-                        if (createErr?.code === 'auth/invalid-email') {
-                            throw new Error('Format username tidak valid untuk Firebase Auth. Hubungi Admin.');
+                        if (!this.normalizeUserRole(candidate.Role)) {
+                            throw new Error('Role akun belum diatur atau tidak valid. Hubungi Admin.');
                         }
-                        if (createErr?.code === 'auth/configuration-not-found' || createErr?.code === 'auth/operation-not-allowed') {
-                            throw new Error('Login Firebase Auth (Email/Password) belum diaktifkan di Firebase Console.');
+                        if (rawPassword.length < 6) {
+                            throw new Error('Password lama kurang dari 6 karakter dan tidak memenuhi syarat Firebase Auth. Minta Admin membuatkan password baru minimal 6 karakter.');
                         }
-                        throw new Error('Gagal memigrasi akun ke Firebase Auth: ' + (createErr?.message || errCode));
+                        try {
+                            const cred = await createUserWithEmailAndPassword(auth, internalAuthEmail, rawPassword);
+                            fbUser = cred.user;
+                            needMigrateDb = true;
+                        } catch (createErr) {
+                            if (createErr?.code === 'auth/email-already-in-use') {
+                                throw new Error('Username atau password salah!');
+                            }
+                            if (createErr?.code === 'auth/invalid-email') {
+                                throw new Error('Format username tidak valid untuk Firebase Auth. Hubungi Admin.');
+                            }
+                            throw new Error('Gagal memigrasi akun ke Firebase Auth: ' + (createErr?.message || createErr?.code));
+                        }
+                    } else {
+                        throw new Error('Username atau password salah!');
                     }
                 } else {
                     throw new Error('Username atau password salah!');
                 }
             }
 
-            if (needMigrateDb && fbUser) {
+            const entries = await this.fetchUsersRawFromDb();
+            matchedEntry = entries.find(e => String(e.data?.UID || '') === String(fbUser.uid))
+                || entries.find(e => !e.data?.UID && String(e.data?.Username || '').trim().toLowerCase() === cleanUsername.toLowerCase());
+
+            if (!matchedEntry) {
+                await this.logoutUser('Akun tidak ditemukan di database pengguna.');
+                throw new Error('Akun tidak ditemukan di database pengguna.');
+            }
+
+            const userRecord = matchedEntry.data;
+            if (!this.isUserActive(userRecord)) {
+                await this.logoutUser('Akun Anda sedang dinonaktifkan. Hubungi Admin.');
+                throw new Error('Akun Anda sedang dinonaktifkan. Hubungi Admin.');
+            }
+
+            const role = this.normalizeUserRole(userRecord.Role);
+            if (!role) {
+                await this.logoutUser('Role akun belum diatur atau tidak valid.');
+                throw new Error('Role akun belum diatur atau tidak valid. Hubungi Admin.');
+            }
+
+            if (needMigrateDb || userRecord.UID !== fbUser.uid || userRecord.Password !== 'MIGRATED') {
                 await this.persistUserPatch(matchedEntry.fbKey, userRecord.ID, {
                     UID: fbUser.uid,
                     Password: 'MIGRATED',
@@ -636,11 +641,16 @@ export const useAppStore = defineStore('appData', {
                 });
             }
 
+            if (role === 'ADMIN') {
+                await this.ensureUserRolesIndexSeeded(entries);
+            }
+
             this.isMigratingAuth = false;
             const profile = await this.resolveAuthenticatedUser(fbUser, true);
             if (!profile) {
                 throw new Error(this.authError || 'Gagal memverifikasi sesi akun.');
             }
+            await this.fetchInitialData();
             return profile;
         } finally {
             this.isMigratingAuth = false;
@@ -650,6 +660,10 @@ export const useAppStore = defineStore('appData', {
         if (activeUsersWatcherUnsubscribe) {
             activeUsersWatcherUnsubscribe();
             activeUsersWatcherUnsubscribe = null;
+        }
+        if (appDataListenerUnsubscribe) {
+            appDataListenerUnsubscribe();
+            appDataListenerUnsubscribe = null;
         }
         try {
             await signOut(auth);
@@ -720,14 +734,7 @@ export const useAppStore = defineStore('appData', {
         this.appData.users = this.sortDataByIdDesc(this.appData.users);
 
         await set(ref(database, `appData/users/${newId}`), this.sanitizeFbKeys(newRecord));
-
-        fetch(GAS_URL, {
-            method: 'POST',
-            redirect: 'follow',
-            keepalive: true,
-            headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-            body: JSON.stringify({ action: 'saveRecord', payload: { sheetName: 'Users', data: newRecord } })
-        }).catch(e => console.warn('GAS user save failed', e));
+        await this.syncUserRoleIndexEntry(newRecord);
 
         return newRecord;
     },
@@ -744,6 +751,9 @@ export const useAppStore = defineStore('appData', {
             const entries = await this.fetchUsersRawFromDb();
             const matches = entries.filter(e => String(e.data?.ID) === String(userId));
             for (const match of matches) {
+                if (match.data?.UID) {
+                    await remove(ref(database, `appData/userRoles/${match.data.UID}`));
+                }
                 await remove(ref(database, `appData/users/${match.fbKey}`));
             }
             if (matches.length === 0) {
@@ -755,14 +765,6 @@ export const useAppStore = defineStore('appData', {
         }
 
         this.appData.users = this.appData.users.filter(r => r && String(r.ID) !== String(userId));
-
-        fetch(GAS_URL, {
-            method: 'POST',
-            redirect: 'follow',
-            keepalive: true,
-            headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-            body: JSON.stringify({ action: 'deleteRecord', payload: { sheetName: 'Users', id: userId } })
-        }).catch(e => console.warn('GAS user delete failed', e));
 
         return true;
     }

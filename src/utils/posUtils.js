@@ -172,10 +172,14 @@ export const generateReceiptHTML = (px, store) => {
     var htmlWA = pSettingHtml.noTelp || pSettingHtml['No Telp'] || '';
     var htmlAlamat = pSettingHtml.alamatToko || pSettingHtml['Alamat Toko'] || appSettings.alamat;
     var htmlNama = pSettingHtml.namaToko || pSettingHtml['Nama Toko'] || appSettings.nama;
+    var htmlLogo = typeof pSettingHtml.logo === 'string' ? pSettingHtml.logo.trim() : '';
 
     var finalHtml = '<style>@import url("https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,200..800&display=swap");</style>';
     finalHtml += '<div style="font-family: monospace; color: black; font-size: 11px; width: 100%;">';
     finalHtml += '<div style="text-align: center; margin: 18px 0 8px 0; padding-bottom:4px;">';
+    if (htmlLogo && (/^data:image\/(png|jpeg|jpg|webp|gif);base64,/i.test(htmlLogo) || /^https?:\/\//i.test(htmlLogo))) {
+        finalHtml += '<div style="margin: 0 auto 6px auto; text-align: center;"><img src="' + htmlLogo.replace(/"/g, '&quot;') + '" alt="Logo Toko" style="max-width: 72px; max-height: 72px; object-fit: contain; display: inline-block;" /></div>';
+    }
     finalHtml += '<h2 style="margin:0 0 6px 0; font-size:' + nameFontSize + '; font-weight:900; letter-spacing:1px; color:black; font-family:\'Bricolage Grotesque\', sans-serif;">' + htmlNama.toUpperCase() + '</h2>';
     finalHtml += '<p style="margin:0; font-size:10px; color:black; line-height:1.3; white-space: normal; word-wrap: break-word; text-align: center;">' + htmlAlamat + '</p>';
     if (htmlWA) {

@@ -1,0 +1,45 @@
+{
+  "rules": {
+    ".read": false,
+    ".write": false,
+    "appData": {
+      ".read": "auth != null && (root.child('appData/userRoles').child(auth.uid).child('role').val() == 'ADMIN' || root.child('appData/userRoles').child(auth.uid).child('role').val() == 'STAFF')",
+      "produksi": {
+        ".write": "auth != null && (root.child('appData/userRoles').child(auth.uid).child('role').val() == 'ADMIN' || root.child('appData/userRoles').child(auth.uid).child('role').val() == 'STAFF')"
+      },
+      "pelanggan": {
+        ".write": "auth != null && root.child('appData/userRoles').child(auth.uid).child('role').val() == 'ADMIN'"
+      },
+      "waktu": {
+        ".write": "auth != null && root.child('appData/userRoles').child(auth.uid).child('role').val() == 'ADMIN'"
+      },
+      "kiloan": {
+        ".write": "auth != null && root.child('appData/userRoles').child(auth.uid).child('role').val() == 'ADMIN'"
+      },
+      "satuan": {
+        ".write": "auth != null && root.child('appData/userRoles').child(auth.uid).child('role').val() == 'ADMIN'"
+      },
+      "pewangi": {
+        ".write": "auth != null && root.child('appData/userRoles').child(auth.uid).child('role').val() == 'ADMIN'"
+      },
+      "member": {
+        ".write": "auth != null && root.child('appData/userRoles').child(auth.uid).child('role').val() == 'ADMIN'"
+      },
+      "users": {
+        ".write": "auth != null && root.child('appData/userRoles').child(auth.uid).child('role').val() == 'ADMIN'"
+      },
+      "userRoles": {
+        "$uid": {
+          ".write": "auth != null && root.child('appData/userRoles').child(auth.uid).child('role').val() == 'ADMIN'",
+          ".validate": "newData.hasChildren(['userId', 'role']) && (newData.child('role').val() == 'ADMIN' || newData.child('role').val() == 'STAFF')"
+        }
+      },
+      "pengaturan": {
+        ".write": "auth != null && root.child('appData/userRoles').child(auth.uid).child('role').val() == 'ADMIN'"
+      },
+      "$other": {
+        ".write": "auth != null && root.child('appData/userRoles').child(auth.uid).child('role').val() == 'ADMIN'"
+      }
+    }
+  }
+}
