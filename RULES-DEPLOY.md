@@ -10,10 +10,7 @@
 - **Tanpa login (`auth == null`)**: Baca dan tulis ke seluruh database **DITOLAK**.
 - **Indeks Role (`appData/userRoles/$uid`)**: Karena node `appData/users` di-key berdasarkan ID user (`USR-0001`, `4819A229`, dst.) bukan `auth.uid`, RTDB Rules memeriksa role lewat `root.child('appData/userRoles').child(auth.uid).child('role').val()`.
 - **Role `ADMIN`**: Bisa membaca dan menulis seluruh node di `appData` (`produksi`, `pelanggan`, `waktu`, `kiloan`, `satuan`, `pewangi`, `member`, `users`, `userRoles`, `pengaturan`).
-- **Role `STAFF`**: Bisa membaca data master & produksi, tetapi hanya boleh **menulis node `produksi`**. Penulisan ke `users`, `userRoles`, `pengaturan`, dan seluruh master data/harga (`waktu`, `kiloan`, `satuan`, `pewangi`, `member`, `pelanggan`) ditolak.
-
-> [!NOTE]
-> **Catatan Operasional Kasir (`pelanggan`)**: Di kode POS saat ini (`TransactionFormModal.vue` baris 484 & 584 — di luar cakupan file Fase 3), kasir Staff juga menyimpan pelanggan baru dan memotong `Sisa Kuota (Kg)` pelanggan langsung ke `appData/pelanggan`. Dengan aturan ketat di atas (*Staff hanya tulis `produksi`*), transaksi POS pelanggan baru atau `Potong Kuota` oleh Staff akan ditolak sampai alur POS tersebut disesuaikan atau node `pelanggan` diizinkan untuk Staff di masa mendatang.
+- **Role `STAFF`**: Bisa membaca data master & produksi, serta boleh **menulis node `produksi` dan `pelanggan`** *(karena POS Staff membuat pelanggan baru dan memotong kuota member langsung ke node `pelanggan`)*. Staff **TETAP TIDAK BOLEH** menulis ke `users`, `userRoles`, `pengaturan`, maupun master data/harga lainnya (`waktu`, `kiloan`, `satuan`, `pewangi`, `member`).
 
 ---
 
@@ -46,7 +43,7 @@ Node `appData/userRoles` harus sudah terisi sebelum `database.rules.json` di-pub
    - **Read** `/appData` dengan `Authenticated: false` → harus **Simulated read denied**.
    - **Write** `/appData/users/USR-001` dengan UID milik Staff → harus **Simulated write denied**.
    - **Write** `/appData/pengaturan` dengan UID milik Staff → harus **Simulated write denied**.
-   - **Write** `/appData/produksi/TX-TEST` dengan UID milik Staff → harus **Simulated write allowed**.
+   - **Write** `/appData/produksi/TX-TEST` dan `/appData/pelanggan/PLG-TEST` dengan UID milik Staff → harus **Simulated write allowed**.
 4. Klik **Publish**.
 
 ### Opsi B — Lewat Firebase CLI

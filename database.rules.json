@@ -8,7 +8,7 @@
         ".write": "auth != null && (root.child('appData/userRoles').child(auth.uid).child('role').val() == 'ADMIN' || root.child('appData/userRoles').child(auth.uid).child('role').val() == 'STAFF')"
       },
       "pelanggan": {
-        ".write": "auth != null && root.child('appData/userRoles').child(auth.uid).child('role').val() == 'ADMIN'"
+        ".write": "auth != null && (root.child('appData/userRoles').child(auth.uid).child('role').val() == 'ADMIN' || root.child('appData/userRoles').child(auth.uid).child('role').val() == 'STAFF')"
       },
       "waktu": {
         ".write": "auth != null && root.child('appData/userRoles').child(auth.uid).child('role').val() == 'ADMIN'"
