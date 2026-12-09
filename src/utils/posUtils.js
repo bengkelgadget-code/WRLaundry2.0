@@ -447,8 +447,8 @@ export const actionSendWA = (tx, store) => {
 
         txt += '🧺 *RINCIAN LAYANAN*\n';
 
-        var allSameDate = true; var firstDate = items.length > 0 ? (items[0].estimasiSelesai ? String(items[0].estimasiSelesai).split(' - ')[0].split(' ')[0] : '') : '';
-        for (var i = 1; i < items.length; i++) { var currEst = items[i].estimasiSelesai ? String(items[i].estimasiSelesai).split(' - ')[0].split(' ')[0] : ''; if (currEst !== firstDate) { allSameDate = false; break; } }
+        var allSameDate = true; var firstDate = items.length > 0 ? (items[0].estimasiSelesai ? String(items[0].estimasiSelesai).split(' - ')[0].trim() : '') : '';
+        for (var i = 1; i < items.length; i++) { var currEst = items[i].estimasiSelesai ? String(items[i].estimasiSelesai).split(' - ')[0].trim() : ''; if (currEst !== firstDate) { allSameDate = false; break; } }
 
         if (allSameDate && firstDate) {
             txt += 'Estimasi Selesai: *' + firstDate + '*\n\n';
@@ -456,7 +456,7 @@ export const actionSendWA = (tx, store) => {
 
         if (items.length > 0) {
             items.forEach(function (item) {
-                var itemEst = item.estimasiSelesai ? String(item.estimasiSelesai).split(' - ')[0].split(' ')[0] : '';
+                var itemEst = item.estimasiSelesai ? String(item.estimasiSelesai).split(' - ')[0].trim() : '';
                 var estStr = (!allSameDate && itemEst) ? '\n  Selesai: _' + itemEst + '_' : '';
 
                 if (currentPmb === 'Potong Kuota' && item.satuan === 'Kg') {

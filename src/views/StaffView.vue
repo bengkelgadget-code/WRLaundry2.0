@@ -2,7 +2,7 @@
 import { ref, computed, defineAsyncComponent, onMounted } from 'vue';
 import { useRouter } from 'vue-router';
 import { BarcodeScanner } from '@capacitor-mlkit/barcode-scanning';
-import { useAppStore } from '../stores/useAppStore';
+import { useAppStore, PAYMENT_STATUSES, TX_STATUSES } from '../stores/useAppStore';
 import { generateReceiptHTML, actionPrintReceipt, actionSendWA, actionSharePDF, actionShareJPG } from '../utils/posUtils';
 import { getDatabase, ref as dbRef, update } from 'firebase/database';
 const TransactionFormModal = defineAsyncComponent(() => import('../components/TransactionFormModal.vue'));
@@ -19,7 +19,14 @@ const isDetailModalOpen = ref(false);
 const selectedTx = ref(null);
 
 const openDetailModal = (tx) => {
-    selectedTx.value = { ...tx };
+    selectedTx.value = {
+        ...tx,
+        Status: store.normalizeTxStatus(tx.Status),
+        Pembayaran: store.normalizePaymentStatus(tx.Pembayaran, {
+            hasQuotaUsed: parseFloat(tx['Kg Terpakai']) > 0,
+            totalHarga: tx['Total Harga']
+        })
+    };
     isDetailModalOpen.value = true;
 };
 
@@ -31,7 +38,7 @@ const closeDetailModal = () => {
 const saveDetailStatus = async () => {
     if (!selectedTx.value) return;
     try {
-        await store.updateRecord('Produksi', selectedTx.value.ID, {
+        await store.updateTransactionWithQuota(selectedTx.value.ID, {
             Status: selectedTx.value.Status,
             Pembayaran: selectedTx.value.Pembayaran
         });
@@ -40,6 +47,13 @@ const saveDetailStatus = async () => {
     } catch (e) {
         alert("Gagal menyimpan status: " + e.message);
     }
+};
+
+const getNormalizedBayar = (tx) => {
+    return store.normalizePaymentStatus(tx?.Pembayaran, {
+        hasQuotaUsed: parseFloat(tx?.['Kg Terpakai']) > 0,
+        totalHarga: tx?.['Total Harga']
+    });
 };
 
 const isTxFormOpen = ref(false);
@@ -281,11 +295,26 @@ const startScan = async () => {
         <!-- Static Filters (Tabs & Search) -->
         <div class="w-full bg-slate-50 flex flex-col items-center pt-4 px-4 shrink-0 z-10 border-b border-slate-200/50 pb-3">
             <div class="w-full max-w-3xl">
+                <!-- Banner Antrean Sinkronisasi Offline -->
+                <div v-if="store.pendingSyncCount > 0 || store.lastSyncQueueError" class="mb-3 px-3.5 py-2.5 rounded-2xl bg-amber-50 border border-amber-200 text-amber-900 flex flex-wrap items-center justify-between gap-2 text-xs font-bold shadow-xs">
+                    <div class="flex items-center gap-2 min-w-0">
+                        <i :class="['ph-bold text-base shrink-0', store.isFlushingSyncQueue ? 'ph-spinner animate-spin text-teal-600' : 'ph-cloud-slash text-amber-600']"></i>
+                        <span class="truncate">
+                            <template v-if="store.pendingSyncCount > 0">{{ store.pendingSyncCount }} transaksi belum tersinkron</template>
+                            <template v-else>{{ store.lastSyncQueueError }}</template>
+                        </span>
+                    </div>
+                    <button v-if="store.pendingSyncCount > 0" @click="store.flushSyncQueue(true)" :disabled="store.isFlushingSyncQueue" class="px-3 py-1 rounded-xl bg-amber-600 hover:bg-amber-700 text-white font-bold text-[11px] shrink-0 active:scale-95 transition disabled:opacity-60">
+                        {{ store.isFlushingSyncQueue ? 'Menyinkronkan...' : 'Sinkronkan sekarang' }}
+                    </button>
+                </div>
+
                 <!-- Tabs Filter Pengerjaan -->
                 <div class="flex w-full bg-white rounded-2xl shadow-sm border border-slate-200 overflow-hidden mb-3 p-1.5 gap-1.5 shrink-0">
                     <button @click="filterStatus = 'Proses'; currentPage = 1" :class="filterStatus === 'Proses' ? 'bg-amber-100 text-amber-700 shadow-sm' : 'text-slate-500 hover:bg-slate-50'" class="flex-1 py-2 rounded-xl text-[0.6875rem] font-black uppercase tracking-wider transition-all">Proses</button>
                     <button @click="filterStatus = 'Selesai'; currentPage = 1" :class="filterStatus === 'Selesai' ? 'bg-emerald-100 text-emerald-700 shadow-sm' : 'text-slate-500 hover:bg-slate-50'" class="flex-1 py-2 rounded-xl text-[0.6875rem] font-black uppercase tracking-wider transition-all">Selesai</button>
                     <button @click="filterStatus = 'Diambil'; currentPage = 1" :class="filterStatus === 'Diambil' ? 'bg-blue-100 text-blue-700 shadow-sm' : 'text-slate-500 hover:bg-slate-50'" class="flex-1 py-2 rounded-xl text-[0.6875rem] font-black uppercase tracking-wider transition-all">Diambil</button>
+                    <button @click="filterStatus = 'Batal'; currentPage = 1" :class="filterStatus === 'Batal' ? 'bg-rose-100 text-rose-700 shadow-sm' : 'text-slate-500 hover:bg-slate-50'" class="flex-1 py-2 rounded-xl text-[0.6875rem] font-black uppercase tracking-wider transition-all">Batal</button>
                 </div>
                 
                 <div class="flex gap-2 w-full items-center">
@@ -335,11 +364,11 @@ const startScan = async () => {
                                 <i class="ph-fill ph-calendar-check"></i> Est: {{ getEstimasiSelesai(tx) }}
                             </p>
                             <div class="flex gap-1.5 items-center">
-                                <span v-if="tx.Pembayaran === 'Lunas'" class="px-2 py-0.5 rounded-md border text-[0.5625rem] font-bold uppercase bg-emerald-50 text-emerald-600 border-emerald-200">LUNAS</span>
-                                <span v-else-if="tx.Pembayaran === 'DP'" class="px-2 py-0.5 rounded-md border text-[0.5625rem] font-bold uppercase bg-amber-50 text-amber-600 border-amber-200">DP</span>
-                                <span v-else-if="tx.Pembayaran === 'Potong Kuota'" class="px-2 py-0.5 rounded-md border text-[0.5625rem] font-bold uppercase bg-indigo-50 text-indigo-600 border-indigo-200">KUOTA</span>
+                                <span v-if="tx.Status === 'Batal'" class="px-2 py-0.5 rounded-md border text-[0.5625rem] font-bold uppercase bg-rose-50 text-rose-600 border-rose-200">BATAL</span>
+                                <span v-if="getNormalizedBayar(tx) === 'Lunas'" class="px-2 py-0.5 rounded-md border text-[0.5625rem] font-bold uppercase bg-emerald-50 text-emerald-600 border-emerald-200">LUNAS</span>
+                                <span v-else-if="getNormalizedBayar(tx) === 'DP'" class="px-2 py-0.5 rounded-md border text-[0.5625rem] font-bold uppercase bg-amber-50 text-amber-600 border-amber-200">DP</span>
+                                <span v-else-if="getNormalizedBayar(tx) === 'Potong Kuota'" class="px-2 py-0.5 rounded-md border text-[0.5625rem] font-bold uppercase bg-indigo-50 text-indigo-600 border-indigo-200">KUOTA</span>
                                 <span v-else class="px-2 py-0.5 rounded-md border text-[0.5625rem] font-bold uppercase bg-red-50 text-red-500 border-red-200">BELUM LUNAS</span>
-                                
                             </div>
                         </div>
                     </div>
@@ -392,17 +421,13 @@ const startScan = async () => {
                         <div>
                             <label class="block text-[0.625rem] font-black text-slate-400 mb-2 uppercase tracking-widest truncate">Status Pembayaran</label>
                             <select v-model="selectedTx.Pembayaran" class="w-full px-3 py-3 rounded-xl bg-slate-50 border border-slate-200 outline-none text-sm font-bold focus:ring-2 focus:ring-teal-300">
-                                <option value="Belum Lunas">Belum Lunas</option>
-                                <option value="Lunas">Lunas</option>
-                                <option value="DP">DP</option>
+                                <option v-for="pOpt in PAYMENT_STATUSES.filter(x => x !== 'Potong Kuota' || selectedTx.Pembayaran === 'Potong Kuota')" :key="pOpt" :value="pOpt">{{ pOpt }}</option>
                             </select>
                         </div>
                         <div>
                             <label class="block text-[0.625rem] font-black text-slate-400 mb-2 uppercase tracking-widest truncate">Status Transaksi</label>
                             <select v-model="selectedTx.Status" class="w-full px-3 py-3 rounded-xl bg-slate-50 border border-slate-200 outline-none text-sm font-bold focus:ring-2 focus:ring-teal-300">
-                                <option value="Proses">Proses</option>
-                                <option value="Selesai">Selesai</option>
-                                <option value="Diambil">Diambil</option>
+                                <option v-for="sOpt in TX_STATUSES" :key="sOpt" :value="sOpt">{{ sOpt }}</option>
                             </select>
                         </div>
                     </div>

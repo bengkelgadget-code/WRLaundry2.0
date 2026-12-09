@@ -1,5 +1,5 @@
 <script setup>
-import { ref, computed } from 'vue';
+import { ref, computed, watch } from 'vue';
 import { useRoute } from 'vue-router';
 import { useAppStore } from '../stores/useAppStore';
 import CustomerHistoryModal from '../components/CustomerHistoryModal.vue';
@@ -91,6 +91,72 @@ const currentConfig = computed(() => {
     return sheetConfigs[currentSheet.value];
 });
 
+const resolveWaktuRecord = (refVal) => {
+    const list = store.appData.waktu || [];
+    if (!refVal) return null;
+    const raw = String(refVal).trim();
+    const byId = list.find(w => w && String(w.ID || '').trim() === raw);
+    if (byId) return byId;
+    const head = raw.includes(' - ') ? raw.split(' - ')[0].trim() : raw;
+    const byHead = list.find(w => w && String(w.ID || '').trim() === head);
+    if (byHead) return byHead;
+    const lower = raw.toLowerCase();
+    return list.find(w => w && String(w['Nama Layanan'] || '').trim().toLowerCase() === lower) || null;
+};
+
+const formatWaktuOption = (w) => {
+    if (!w) return '';
+    return `${w.ID} - ${w['Nama Layanan']} (${w['Waktu (Jam)']} Jam)`;
+};
+
+// Auto-migrasi Jenis Waktu lama yang masih menyimpan NAMA ke ID (khusus ADMIN)
+const migratedWaktuKeys = new Set();
+const migrateLegacyJenisWaktuToIds = async () => {
+    if (store.normalizeUserRole(store.currentUser?.Role) !== 'ADMIN') return;
+    const waktuList = store.appData.waktu || [];
+    if (waktuList.length === 0) return;
+
+    const pairs = [
+        { sheet: 'LayananKiloan', rows: store.appData.kiloan || [] },
+        { sheet: 'LayananSatuan', rows: store.appData.satuan || [] }
+    ];
+
+    for (const pair of pairs) {
+        for (const row of pair.rows) {
+            if (!row || !row.ID || !row['Jenis Waktu']) continue;
+            const rawRef = String(row['Jenis Waktu']).trim();
+            const alreadyId = waktuList.some(w => w && String(w.ID || '').trim() === rawRef);
+            if (alreadyId) continue;
+
+            const cacheKey = `${pair.sheet}:${row.ID}`;
+            if (migratedWaktuKeys.has(cacheKey)) continue;
+
+            const matchedW = resolveWaktuRecord(rawRef);
+            if (matchedW && matchedW.ID) {
+                migratedWaktuKeys.add(cacheKey);
+                try {
+                    await store.updateRecord(pair.sheet, row.ID, {
+                        'Jenis Waktu': matchedW.ID,
+                        '_waktuJam': parseInt(matchedW['Waktu (Jam)'], 10) || 0
+                    });
+                } catch (err) {
+                    console.warn(`Gagal migrasi Jenis Waktu ${cacheKey}:`, err);
+                }
+            }
+        }
+    }
+};
+
+watch(
+    [() => currentSheet.value, () => store.hasFreshSync, () => (store.appData.waktu || []).length],
+    ([sheet, fresh]) => {
+        if (fresh && (sheet === 'LayananKiloan' || sheet === 'LayananSatuan')) {
+            migrateLegacyJenisWaktuToIds();
+        }
+    },
+    { immediate: true }
+);
+
 const currentFields = computed(() => {
     if (!currentConfig.value) return [];
     return currentConfig.value.fields.map(f => {
@@ -138,7 +204,7 @@ const currentFields = computed(() => {
         if (f.relation) {
             let relatedData = store.appData[f.relation] || [];
             let options = [];
-            if (f.relation === 'waktu') options = relatedData.map(r => r['Nama Layanan']);
+            if (f.relation === 'waktu') options = relatedData.map(r => formatWaktuOption(r));
             if (f.relation === 'member') options = ['Tanpa Paket', ...relatedData.map(r => r['Nama Paket'])];
             return { ...f, options };
         }
@@ -260,6 +326,10 @@ const formatValue = (key, value) => {
     if (key.toLowerCase().includes('harga')) {
         return formatRupiah(value);
     }
+    if (key === 'Jenis Waktu') {
+        const w = resolveWaktuRecord(value);
+        return w ? `${w['Nama Layanan']} (${w['Waktu (Jam)']} Jam)` : value;
+    }
     return value;
 };
 
@@ -281,16 +351,27 @@ const sanitizeUserForModal = (row) => ({
     Password: ''
 });
 
+const sanitizeServiceRowForModal = (row) => {
+    if (!row || (currentSheet.value !== 'LayananKiloan' && currentSheet.value !== 'LayananSatuan')) {
+        return row;
+    }
+    const w = resolveWaktuRecord(row['Jenis Waktu']);
+    return {
+        ...row,
+        'Jenis Waktu': w ? formatWaktuOption(w) : (row['Jenis Waktu'] || '')
+    };
+};
+
 const openEditModal = (row) => {
     modalTitle.value = `Edit ${currentConfig.value.title}`;
-    modalInitialData.value = currentSheet.value === 'Users' ? sanitizeUserForModal(row) : row;
+    modalInitialData.value = currentSheet.value === 'Users' ? sanitizeUserForModal(row) : sanitizeServiceRowForModal(row);
     isViewOnly.value = false;
     isModalOpen.value = true;
 };
 
 const openViewModal = (row) => {
     modalTitle.value = `Detail ${currentConfig.value.title}`;
-    modalInitialData.value = currentSheet.value === 'Users' ? sanitizeUserForModal(row) : row;
+    modalInitialData.value = currentSheet.value === 'Users' ? sanitizeUserForModal(row) : sanitizeServiceRowForModal(row);
     isViewOnly.value = true;
     isModalOpen.value = true;
 };
@@ -407,12 +488,23 @@ const saveModalData = async (formData) => {
         return;
     }
 
+    const payload = { ...formData };
+    if (currentSheet.value === 'LayananKiloan' || currentSheet.value === 'LayananSatuan') {
+        const w = resolveWaktuRecord(payload['Jenis Waktu']);
+        if (!w) {
+            alert('Pilih Jenis Waktu layanan yang valid.');
+            return;
+        }
+        payload['Jenis Waktu'] = w.ID;
+        payload['_waktuJam'] = parseInt(w['Waktu (Jam)'], 10) || 0;
+    }
+
     if (modalInitialData.value && modalInitialData.value.ID) {
         // Edit mode
-        await store.updateRecord(currentSheet.value, modalInitialData.value.ID, formData);
+        await store.updateRecord(currentSheet.value, modalInitialData.value.ID, payload);
     } else {
         // Add mode
-        await store.saveRecord(currentSheet.value, formData);
+        await store.saveRecord(currentSheet.value, payload);
     }
     isModalOpen.value = false;
 };

@@ -1,9 +1,8 @@
 <script setup>
 import { ref, computed, watch, onMounted, nextTick } from 'vue';
-import { useAppStore } from '../stores/useAppStore';
+import { useAppStore, PAYMENT_STATUSES, PAYMENT_METHODS } from '../stores/useAppStore';
 import { Camera, CameraResultType, CameraSource } from '@capacitor/camera';
 import { Capacitor } from '@capacitor/core';
-import { getDatabase, ref as dbRef, update, set } from 'firebase/database';
 
 const props = defineProps({
     isOpen: { type: Boolean, default: false },
@@ -25,6 +24,7 @@ const formData = ref({
     'No Telpon': '',
     Status: 'Proses',
     Pembayaran: 'Belum Lunas',
+    'Cara Bayar': '',
     'Total Harga': 0,
     Diskon: 0,
     'Sisa Bayar': 0,
@@ -58,33 +58,79 @@ const subtotalAll = computed(() => txItems.value.reduce((sum, item) => sum + (it
 const totalPotonganMember = ref(0);
 const kgTerpakai = ref(0);
 
+const roundQty2 = (n) => Math.round((Number(n) || 0) * 1000) / 1000;
+
+// Kuota efektif saat Edit memperhitungkan Kg Terpakai transaksi ini bila pelanggan sama
+const effectiveCustomerQuota = computed(() => {
+    if (!selectedCustomer.value) return 0;
+    const currentDbQuota = parseFloat(selectedCustomer.value['Sisa Kuota (Kg)']) || 0;
+    if (isEditMode.value && props.initialData) {
+        const prevStatus = store.normalizeTxStatus(props.initialData.Status);
+        const prevPmb = store.normalizePaymentStatus(props.initialData.Pembayaran, {
+            hasQuotaUsed: parseFloat(props.initialData['Kg Terpakai']) > 0,
+            totalHarga: props.initialData['Total Harga']
+        });
+        const prevCustId = String(props.initialData['ID Pelanggan'] || '');
+        const curCustId = String(selectedCustomer.value.ID || '');
+        const sameCust = prevCustId
+            ? prevCustId === curCustId
+            : String(props.initialData['Nama Pelanggan'] || '').trim().toLowerCase() === String(selectedCustomer.value['Nama Pelanggan'] || '').trim().toLowerCase();
+
+        if (prevStatus !== 'Batal' && prevPmb === 'Potong Kuota' && sameCust) {
+            return Math.round((currentDbQuota + (parseFloat(props.initialData['Kg Terpakai']) || 0)) * 100) / 100;
+        }
+    }
+    return Math.round(currentDbQuota * 100) / 100;
+});
+
+const getEffectiveChargeableQty = (item) => {
+    const rawQty = Number(item.qty);
+    if (isNaN(rawQty) || rawQty <= 0) return 0;
+    if (item.type === 'Kiloan') {
+        return rawQty < 1 ? 1 : rawQty;
+    }
+    if (item.type === 'Satuan') {
+        return Math.max(1, Math.ceil(rawQty));
+    }
+    return rawQty;
+};
+
 const calculateTotals = () => {
     let potong = 0;
     let kg = 0;
-    
+
     if (formData.value.Pembayaran === 'Potong Kuota' && selectedCustomer.value) {
-        let currentKuota = Number(selectedCustomer.value['Sisa Kuota (Kg)'] || 0);
+        let currentKuota = effectiveCustomerQuota.value;
         if (currentKuota > 0) {
             txItems.value.forEach(d => {
-                if (d.type === 'Kiloan' && currentKuota > 0) {
-                    let kgDipotong = Math.min(d.qty, currentKuota);
-                    currentKuota -= kgDipotong;
-                    kg += kgDipotong;
-                    potong += (kgDipotong * d.price);
+                const effQty = getEffectiveChargeableQty(d);
+                if (d.type === 'Kiloan' && effQty > 0 && currentKuota > 0) {
+                    const kgDipotong = Math.min(effQty, currentKuota);
+                    currentKuota = Math.round((currentKuota - kgDipotong) * 1000) / 1000;
+                    kg = Math.round((kg + kgDipotong) * 1000) / 1000;
+                    potong += (kgDipotong * (Number(d.price) || 0));
                 }
             });
         }
     }
-    
+
+    potong = Math.round(potong);
     totalPotonganMember.value = potong;
-    kgTerpakai.value = kg;
-    
-    let total = subtotalAll.value - Number(formData.value.Diskon || 0) - potong;
+    kgTerpakai.value = Math.round(kg * 100) / 100;
+
+    // Validasi perhitungan Diskon: jepit ke [0, subtotalAll] agar tidak pernah menambah total
+    const rawDiskon = Number(formData.value.Diskon);
+    const validDiskon = (!isNaN(rawDiskon) && rawDiskon > 0) ? Math.min(rawDiskon, subtotalAll.value) : 0;
+
+    let total = Math.round(subtotalAll.value - validDiskon - potong);
     if (total < 0) total = 0;
     formData.value['Total Harga'] = total;
-    
+
+    const rawDp = Number(formData.value.DP);
+    const validDp = (!isNaN(rawDp) && rawDp > 0) ? Math.min(rawDp, total) : 0;
+
     if (formData.value.Pembayaran === 'DP') {
-        formData.value['Sisa Bayar'] = total - Number(formData.value.DP || 0);
+        formData.value['Sisa Bayar'] = Math.max(0, total - validDp);
     } else if (formData.value.Pembayaran === 'Belum Lunas') {
         formData.value['Sisa Bayar'] = total;
     } else if (formData.value.Pembayaran === 'Lunas') {
@@ -95,15 +141,26 @@ const calculateTotals = () => {
 };
 
 watch(() => formData.value.Pembayaran, () => {
-    if (formData.value.Pembayaran === 'Potong Kuota' && selectedCustomer.value && Number(selectedCustomer.value['Sisa Kuota (Kg)'] || 0) === 0) {
+    if (formData.value.Pembayaran === 'Potong Kuota' && selectedCustomer.value && effectiveCustomerQuota.value <= 0) {
         formData.value.Pembayaran = 'Belum Lunas';
         alert('Pelanggan ini tidak memiliki Sisa Kuota Member Kiloan!');
+    }
+    if (formData.value.Pembayaran !== 'DP') {
+        formData.value.DP = 0;
+    }
+    if (formData.value.Pembayaran === 'Belum Lunas' || formData.value.Pembayaran === 'Potong Kuota') {
+        formData.value['Cara Bayar'] = '';
     }
     calculateTotals();
 });
 watch(() => formData.value.Diskon, () => calculateTotals());
 watch(() => formData.value.DP, () => calculateTotals());
-watch(() => selectedCustomer.value, () => calculateTotals());
+watch(() => selectedCustomer.value, () => {
+    if (formData.value.Pembayaran === 'Potong Kuota' && (!selectedCustomer.value || effectiveCustomerQuota.value <= 0)) {
+        formData.value.Pembayaran = 'Belum Lunas';
+    }
+    calculateTotals();
+});
 
 const addServiceRow = () => {
     itemIdCounter++;
@@ -155,8 +212,41 @@ const handleServiceChange = (item) => {
 };
 
 const calculateItemSubtotal = (item) => {
-    if (item.type === 'Satuan') item.qty = Math.ceil(item.qty);
-    item.subtotal = (item.price || 0) * (item.qty || 0);
+    const effQty = getEffectiveChargeableQty(item);
+    item.subtotal = Math.round((item.price || 0) * effQty);
+    calculateTotals();
+};
+
+const finalizeItemQty = (item) => {
+    if (!item.serviceId && (item.qty === '' || item.qty === null || item.qty === undefined)) return;
+    let q = Number(item.qty);
+    if (isNaN(q) || q <= 0) {
+        q = 1;
+    } else if (item.type === 'Kiloan' && q < 1) {
+        q = 1;
+    } else if (item.type === 'Satuan') {
+        q = Math.max(1, Math.ceil(q));
+    } else {
+        q = roundQty2(q);
+    }
+    item.qty = q;
+    calculateItemSubtotal(item);
+};
+
+const sanitizeDiskonOnBlur = () => {
+    let val = Number(formData.value.Diskon);
+    if (isNaN(val) || val < 0) val = 0;
+    if (val > subtotalAll.value) val = subtotalAll.value;
+    formData.value.Diskon = val;
+    calculateTotals();
+};
+
+const sanitizeDpOnBlur = () => {
+    const total = Number(formData.value['Total Harga'] || 0);
+    let val = Number(formData.value.DP);
+    if (isNaN(val) || val < 0) val = 0;
+    if (val > total) val = total;
+    formData.value.DP = val;
     calculateTotals();
 };
 
@@ -196,12 +286,14 @@ const selectCustomer = (c) => {
 };
 
 const handleCustomerInput = (field) => {
-    // If user types, we reset selectedCustomer if it doesn't match perfectly
+    // If user types, reset selectedCustomer & ID Pelanggan until exact match found
     selectedCustomer.value = null;
+    formData.value['ID Pelanggan'] = '';
     if (field === 'nama') {
         formData.value['Nama Pelanggan'] = String(formData.value['Nama Pelanggan'] || '').toUpperCase();
         showNamaDropdown.value = true;
-        const exactMatch = customers.value.find(c => (c['Nama Pelanggan'] || '').toLowerCase() === (formData.value['Nama Pelanggan'] || '').toLowerCase());
+        const cleanNama = String(formData.value['Nama Pelanggan'] || '').trim().toLowerCase();
+        const exactMatch = customers.value.find(c => String(c['Nama Pelanggan'] || '').trim().toLowerCase() === cleanNama);
         if (exactMatch) {
             formData.value['No Telpon'] = exactMatch['No Telpon'] || '';
             selectedCustomer.value = exactMatch;
@@ -210,7 +302,8 @@ const handleCustomerInput = (field) => {
     }
     if (field === 'hp') {
         showHpDropdown.value = true;
-        const exactMatch = customers.value.find(c => (c['No Telpon'] || '') === (formData.value['No Telpon'] || ''));
+        const cleanHp = String(formData.value['No Telpon'] || '').trim();
+        const exactMatch = customers.value.find(c => String(c['No Telpon'] || '').trim() === cleanHp);
         if (exactMatch) {
             formData.value['Nama Pelanggan'] = exactMatch['Nama Pelanggan'] || '';
             selectedCustomer.value = exactMatch;
@@ -298,11 +391,22 @@ const handleServiceKeydown = (e, item, index) => {
 };
 
 // Computed properties for dropdowns
+// Cari Jenis Waktu dengan prioritas ID (LW-xx / LWT-xxxx), fallback nama layanan untuk data lama
+const findWaktuByRef = (refVal) => {
+    const list = store.appData.waktu || [];
+    if (!refVal) return null;
+    const raw = String(refVal).trim();
+    const byId = list.find(x => x && String(x.ID || '').trim() === raw);
+    if (byId) return byId;
+    const lower = raw.toLowerCase();
+    return list.find(x => x && String(x['Nama Layanan'] || '').trim().toLowerCase() === lower) || null;
+};
+
 const kiloanItems = computed(() => {
     let items = [...(store.appData.kiloan || [])];
     items.forEach(i => {
-        let w = store.appData.waktu?.find(x => x.ID === i['Jenis Waktu']);
-        i._waktuJam = w ? parseInt(w['Waktu (Jam)']) : 0;
+        const w = findWaktuByRef(i['Jenis Waktu']);
+        i._waktuJam = w ? (parseInt(w['Waktu (Jam)'], 10) || 0) : 0;
     });
     return items.sort((a, b) => b._waktuJam - a._waktuJam); // terlama pertama
 });
@@ -310,8 +414,8 @@ const kiloanItems = computed(() => {
 const satuanItems = computed(() => {
     let items = [...(store.appData.satuan || [])];
     items.forEach(i => {
-        let w = store.appData.waktu?.find(x => x.ID === i['Jenis Waktu']);
-        i._waktuJam = w ? parseInt(w['Waktu (Jam)']) : 0;
+        const w = findWaktuByRef(i['Jenis Waktu']);
+        i._waktuJam = w ? (parseInt(w['Waktu (Jam)'], 10) || 0) : 0;
     });
     return items.sort((a, b) => b._waktuJam - a._waktuJam);
 });
@@ -321,14 +425,14 @@ const customers = computed(() => store.appData.pelanggan || []);
 const filteredKiloan = (query) => {
     if (!query) return kiloanItems.value;
     const q = query.toLowerCase();
-    return kiloanItems.value.filter(k => k['Nama Layanan'].toLowerCase().includes(q))
+    return kiloanItems.value.filter(k => String(k['Nama Layanan'] || '').toLowerCase().includes(q))
     .map(k => {
-        let w = store.appData.waktu?.find(x => x.ID === k['Jenis Waktu']);
-        return { ...k, _waktuJam: w ? parseInt(w['Waktu (Jam)']) : 0 };
+        const w = findWaktuByRef(k['Jenis Waktu']);
+        return { ...k, _waktuJam: w ? (parseInt(w['Waktu (Jam)'], 10) || 0) : 0 };
     })
     .sort((a, b) => {
-        const aName = a['Nama Layanan'].toLowerCase();
-        const bName = b['Nama Layanan'].toLowerCase();
+        const aName = String(a['Nama Layanan'] || '').toLowerCase();
+        const bName = String(b['Nama Layanan'] || '').toLowerCase();
         if (aName === q && bName !== q) return -1;
         if (bName === q && aName !== q) return 1;
         const aStarts = aName.startsWith(q);
@@ -342,14 +446,14 @@ const filteredKiloan = (query) => {
 const filteredSatuan = (query) => {
     if (!query) return satuanItems.value;
     const q = query.toLowerCase();
-    return satuanItems.value.filter(s => s['Nama Layanan'].toLowerCase().includes(q))
+    return satuanItems.value.filter(s => String(s['Nama Layanan'] || '').toLowerCase().includes(q))
     .map(s => {
-        let w = store.appData.waktu?.find(x => x.ID === s['Jenis Waktu']);
-        return { ...s, _waktuJam: w ? parseInt(w['Waktu (Jam)']) : 0 };
+        const w = findWaktuByRef(s['Jenis Waktu']);
+        return { ...s, _waktuJam: w ? (parseInt(w['Waktu (Jam)'], 10) || 0) : 0 };
     })
     .sort((a, b) => {
-        const aName = a['Nama Layanan'].toLowerCase();
-        const bName = b['Nama Layanan'].toLowerCase();
+        const aName = String(a['Nama Layanan'] || '').toLowerCase();
+        const bName = String(b['Nama Layanan'] || '').toLowerCase();
         if (aName === q && bName !== q) return -1;
         if (bName === q && aName !== q) return 1;
         const aStarts = aName.startsWith(q);
@@ -436,72 +540,115 @@ const takePicture = async () => {
     }
 };
 
+const parseWaktuMasukForEst = (str) => {
+    if (!str) return null;
+    const m = String(str).match(/^(\d{2})\/(\d{2})\/(\d{4})[,\s]+(\d{2})[.:](\d{2})/);
+    if (m) {
+        const d = new Date(parseInt(m[3], 10), parseInt(m[2], 10) - 1, parseInt(m[1], 10), parseInt(m[4], 10), parseInt(m[5], 10));
+        if (!isNaN(d.getTime())) return d;
+    }
+    const iso = new Date(str);
+    return isNaN(iso.getTime()) ? null : iso;
+};
+
 const saveTransaction = async () => {
-    if (!formData.value['Nama Pelanggan'] || !formData.value['No Telpon']) {
+    if (!String(formData.value['Nama Pelanggan'] || '').trim() || !String(formData.value['No Telpon'] || '').trim()) {
         alert('Nama dan No WhatsApp wajib diisi');
         return;
     }
-    
-    if (formData.value.Pembayaran === 'Potong Kuota' && totalPotonganMember.value <= 0 && formData.value['Total Harga'] > 0) {
-        if (!confirm('Tagihan campuran: Kuota tidak mencukupi, sisa tagihan: Rp ' + formatRupiah(formData.value['Total Harga']) + '. Lanjutkan?')) {
-            return;
-        }
-    }
-    
-    // Validasi layanan
-    const validItems = txItems.value.filter(t => t.serviceId && t.qty > 0);
-    if (validItems.length === 0 && formData.value['Total Harga'] === 0) {
+
+    // Terapkan aturan minimal qty sebelum validasi total (kiloan < 1 Kg -> 1 Kg; satuan bulat >= 1)
+    txItems.value.forEach((item) => {
+        if (item.serviceId) finalizeItemQty(item);
+    });
+
+    const validItems = txItems.value.filter(t => t.serviceId && Number(t.qty) > 0);
+    if (validItems.length === 0) {
         alert('Pilih minimal 1 layanan!');
         return;
     }
 
+    // Validasi Diskon: 0 s.d. subtotal
+    const rawDiskon = Number(formData.value.Diskon === '' || formData.value.Diskon === null ? 0 : formData.value.Diskon);
+    if (isNaN(rawDiskon) || rawDiskon < 0) {
+        alert('Diskon tidak boleh negatif!');
+        formData.value.Diskon = 0;
+        calculateTotals();
+        return;
+    }
+    if (rawDiskon > subtotalAll.value) {
+        alert('Diskon tidak boleh melebihi subtotal layanan (Rp ' + formatRupiah(subtotalAll.value) + ')!');
+        return;
+    }
+    formData.value.Diskon = rawDiskon;
+
+    formData.value.Pembayaran = store.normalizePaymentStatus(formData.value.Pembayaran);
+    formData.value.Status = store.normalizeTxStatus(formData.value.Status);
+    calculateTotals();
+
+    const totalHarga = Math.max(0, Number(formData.value['Total Harga'] || 0));
+
+    // Validasi DP: 0 s.d. Total Harga & Sisa Bayar >= 0
+    if (formData.value.Pembayaran === 'DP') {
+        const rawDp = Number(formData.value.DP === '' || formData.value.DP === null ? 0 : formData.value.DP);
+        if (isNaN(rawDp) || rawDp < 0 || rawDp > totalHarga) {
+            alert('Nominal DP harus antara Rp 0 hingga Rp ' + formatRupiah(totalHarga) + '!');
+            return;
+        }
+        formData.value.DP = rawDp;
+        formData.value['Sisa Bayar'] = Math.max(0, totalHarga - rawDp);
+    } else {
+        formData.value.DP = 0;
+        formData.value['Sisa Bayar'] = Math.max(0, Number(formData.value['Sisa Bayar'] || 0));
+    }
+
+    if (formData.value.Pembayaran === 'Potong Kuota' && totalPotonganMember.value <= 0 && totalHarga > 0) {
+        if (!confirm('Tagihan campuran: Kuota tidak mencukupi, sisa tagihan: Rp ' + formatRupiah(totalHarga) + '. Lanjutkan?')) {
+            return;
+        }
+    }
+
     isLoading.value = true;
     try {
-        let finalHp = formData.value['No Telpon'];
-        if (finalHp.startsWith('0')) finalHp = "'" + finalHp;
-        
-        // Cek Pelanggan Baru
-        let cust = customers.value.find(p => p['Nama Pelanggan'] === formData.value['Nama Pelanggan']);
-        if (!cust) {
-            let maxPlg = 0;
-            customers.value.forEach(r => {
-                let idStr = String(r.ID || '');
-                if (idStr.startsWith('PLG-')) {
-                    let num = parseInt(idStr.split('-')[1]);
-                    if (!isNaN(num) && num > maxPlg) maxPlg = num;
-                }
-            });
-            let newId = 'PLG-' + String(maxPlg + 1).padStart(4, '0');
-            formData.value['ID Pelanggan'] = newId;
-            let newCust = {
-                'ID': newId,
-                'Nama Pelanggan': formData.value['Nama Pelanggan'],
-                'No Telpon': formData.value['No Telpon'],
+        // Cek pelanggan berdasarkan ID Pelanggan dulu (bukan semata nama)
+        const existingCust = store.findCustomerRecord(
+            formData.value['ID Pelanggan'],
+            formData.value['Nama Pelanggan']
+        );
+        let newCustomerObj = null;
+        if (existingCust) {
+            formData.value['ID Pelanggan'] = existingCust.ID;
+        } else {
+            newCustomerObj = {
+                'Nama Pelanggan': String(formData.value['Nama Pelanggan']).trim(),
+                'No Telpon': String(formData.value['No Telpon']).trim(),
                 'Status': 'Umum',
                 'Paket Member': '',
                 'Sisa Kuota (Kg)': 0
             };
-            await store.saveRecord('Pelanggan', newCust);
         }
 
-        // Format Detail Layanan
+        const baseEstDate = isEditMode.value
+            ? (parseWaktuMasukForEst(formData.value['Waktu Masuk']) || new Date())
+            : new Date();
+
+        // Format Detail Layanan dengan lookup Jenis Waktu konsisten (ID prioritas, fallback nama)
         const detailLayanan = validItems.map(t => {
             let nama = '';
             let waktuJam = 0;
             if (t.type === 'Kiloan') {
                 const s = kiloanItems.value.find(k => k.ID === t.serviceId.substring(2));
                 nama = s?.['Nama Layanan'] || '';
-                const wObj = store.appData.waktu?.find(x => x.ID === s?.['Jenis Waktu']);
-                if (wObj) waktuJam = parseInt(wObj['Waktu (Jam)']) || 0;
+                const wObj = findWaktuByRef(s?.['Jenis Waktu']);
+                if (wObj) waktuJam = parseInt(wObj['Waktu (Jam)'], 10) || 0;
             } else {
                 const s = satuanItems.value.find(s => s.ID === t.serviceId.substring(2));
                 nama = s?.['Nama Layanan'] || '';
-                const wObj = store.appData.waktu?.find(x => x.ID === s?.['Jenis Waktu']);
-                if (wObj) waktuJam = parseInt(wObj['Waktu (Jam)']) || 0;
+                const wObj = findWaktuByRef(s?.['Jenis Waktu']);
+                if (wObj) waktuJam = parseInt(wObj['Waktu (Jam)'], 10) || 0;
             }
-            
-            let estDate = new Date();
-            estDate = new Date(estDate.getTime() + (waktuJam * 60 * 60 * 1000));
+
+            const estDate = new Date(baseEstDate.getTime() + (waktuJam * 60 * 60 * 1000));
             const day = ('0' + estDate.getDate()).slice(-2);
             const month = ('0' + (estDate.getMonth() + 1)).slice(-2);
             const year = estDate.getFullYear();
@@ -517,78 +664,43 @@ const saveTransaction = async () => {
                 estimasiSelesai: `${day}/${month}/${year} ${hrs}:${mins}`
             };
         });
-        
-        let layanans = detailLayanan.map(d => `${d.nama} x ${d.qty}${d.satuan}`).join(' + ');
-        
-        // Prepare Foto Base64
+
+        const layanans = detailLayanan.map(d => `${d.nama} x ${d.qty}${d.satuan}`).join(' + ');
+
         let fotoData = formData.value.Foto;
         if (imagePreview.value && imagePreview.value.startsWith('data:image')) {
-            fotoData = imagePreview.value; // Store as base64
+            fotoData = imagePreview.value;
         }
-        
+
         const payload = {
             ...formData.value,
-            'Detail Layanan JSON': JSON.stringify({ items: detailLayanan, subtotal: subtotalAll.value, diskon: formData.value.Diskon, potonganMember: totalPotonganMember.value, kgTerpakai: kgTerpakai.value }),
+            'Cara Bayar': (formData.value.Pembayaran === 'Lunas' || formData.value.Pembayaran === 'DP')
+                ? (formData.value['Cara Bayar'] || '')
+                : '',
+            'Detail Layanan JSON': JSON.stringify({
+                items: detailLayanan,
+                subtotal: subtotalAll.value,
+                diskon: formData.value.Diskon,
+                potonganMember: totalPotonganMember.value,
+                kgTerpakai: kgTerpakai.value
+            }),
             Layanan: layanans,
             Foto: fotoData,
-            'Kg Terpakai': kgTerpakai.value,
-            'Potongan Member': totalPotonganMember.value,
+            'Kg Terpakai': formData.value.Pembayaran === 'Potong Kuota' ? kgTerpakai.value : 0,
+            'Potongan Member': formData.value.Pembayaran === 'Potong Kuota' ? totalPotonganMember.value : 0,
         };
-        
-        if (isEditMode.value) {
-            // Restore Sisa Kuota if previous was Potong Kuota
-            const oldTx = props.initialData;
-            if (oldTx['Pembayaran'] === 'Potong Kuota' && oldTx['Kg Terpakai']) {
-                let c = store.appData.pelanggan.find(p => p['Nama Pelanggan'] === oldTx['Nama Pelanggan']);
-                if (c) c['Sisa Kuota (Kg)'] = parseFloat(c['Sisa Kuota (Kg)']) + parseFloat(oldTx['Kg Terpakai']);
-            }
-            
-            await store.updateRecord('Produksi', formData.value.ID, payload);
-        } else {
-            // Generate Nota and ID
-            let maxNum = 0;
-            (store.appData.produksi || []).forEach(r => {
-                let idStr = String(r.ID || '');
-                if(idStr.startsWith('TX-')) {
-                    let num = parseInt(idStr.split('-')[1]);
-                    if(!isNaN(num) && num > maxNum) maxNum = num;
-                }
-            });
-            payload.ID = 'TX-' + String(maxNum + 1).padStart(4, '0');
-            
-            let maxNota = 0;
-            let dDate = new Date();
-            let notaPrefix = `WRL.${('0'+dDate.getDate()).slice(-2)}${('0'+(dDate.getMonth()+1)).slice(-2)}${String(dDate.getFullYear()).slice(-2)}.`;
-            (store.appData.produksi || []).forEach(row => {
-                if(row['No Nota'] && String(row['No Nota']).startsWith(notaPrefix)) {
-                    let parts = String(row['No Nota']).split('.');
-                    if (parts.length > 2) {
-                        let n = parseInt(parts[2]);
-                        if(!isNaN(n) && n > maxNota) maxNota = n;
-                    }
-                }
-            });
-            payload['No Nota'] = formData.value['No Nota'] || notaPrefix + String(maxNota + 1).padStart(3, '0');
-            payload['Waktu Masuk'] = new Intl.DateTimeFormat('id-ID', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit', second: '2-digit' }).format(dDate);
-            
-            await store.saveRecord('Produksi', payload);
-        }
-        
-        // Deduct Sisa Kuota if new is Potong Kuota
-        if (payload.Pembayaran === 'Potong Kuota' && payload['Kg Terpakai']) {
-            let c = store.appData.pelanggan.find(p => p['Nama Pelanggan'] === payload['Nama Pelanggan']);
-            if (c) {
-                let sisa = parseFloat(c['Sisa Kuota (Kg)']) - parseFloat(payload['Kg Terpakai']);
-                c['Sisa Kuota (Kg)'] = sisa < 0 ? 0 : Math.round(sisa * 100) / 100;
-                
-                await store.updateRecord('Pelanggan', c.ID, c);
-            }
-        }
-        
-        emit('saved', payload);
+
+        const savedTx = await store.saveTransactionWithQuota({
+            isEdit: isEditMode.value,
+            oldTx: props.initialData,
+            payload,
+            newCustomer: newCustomerObj
+        });
+
+        emit('saved', savedTx);
         closeModal();
     } catch(e) {
-        alert('Gagal menyimpan: ' + e.message);
+        alert('Gagal menyimpan: ' + (e?.message || e));
     } finally {
         isLoading.value = false;
     }
@@ -598,7 +710,29 @@ const saveTransaction = async () => {
 watch(() => props.isOpen, (newVal) => {
     if (newVal) {
         if (isEditMode.value) {
-            formData.value = { ...props.initialData };
+            const legacyMethod = store.extractLegacyPaymentMethod(props.initialData?.Pembayaran);
+            formData.value = {
+                ...props.initialData,
+                Pembayaran: store.normalizePaymentStatus(props.initialData?.Pembayaran, {
+                    hasQuotaUsed: parseFloat(props.initialData?.['Kg Terpakai']) > 0,
+                    totalHarga: props.initialData?.['Total Harga']
+                }),
+                Status: store.normalizeTxStatus(props.initialData?.Status),
+                'Cara Bayar': props.initialData?.['Cara Bayar'] || legacyMethod || ''
+            };
+
+            const matchedCust = store.findCustomerRecord(
+                formData.value['ID Pelanggan'],
+                formData.value['Nama Pelanggan']
+            );
+            selectedCustomer.value = matchedCust;
+            if (matchedCust && !formData.value['ID Pelanggan']) {
+                formData.value['ID Pelanggan'] = matchedCust.ID;
+            }
+            if (matchedCust && !formData.value['No Telpon']) {
+                formData.value['No Telpon'] = matchedCust['No Telpon'] || '';
+            }
+
             imagePreview.value = formData.value.Foto || '';
             // Parse Detail Layanan JSON
             try {
@@ -606,7 +740,10 @@ watch(() => props.isOpen, (newVal) => {
                 const items = parsed.items || [];
                 txItems.value = items.map((t, idx) => {
                     const type = t.satuan === 'Kg' ? 'Kiloan' : 'Satuan';
-                    const srvId = (t.satuan === 'Kg' ? 'K-' : 'S-') + (t.satuan === 'Kg' ? kiloanItems.value.find(k => k['Nama Layanan'] === t.nama)?.ID : satuanItems.value.find(s => s['Nama Layanan'] === t.nama)?.ID);
+                    const foundSrv = type === 'Kiloan'
+                        ? kiloanItems.value.find(k => k['Nama Layanan'] === t.nama)
+                        : satuanItems.value.find(s => s['Nama Layanan'] === t.nama);
+                    const srvId = foundSrv ? ((type === 'Kiloan' ? 'K-' : 'S-') + foundSrv.ID) : '';
                     return {
                         id: idx + 1,
                         type: type,
@@ -624,28 +761,10 @@ watch(() => props.isOpen, (newVal) => {
             }
             calculateTotals();
         } else {
-            // Generate Nota automatically
-            let maxNota = 0;
-            let d = new Date();
-            let day = ('0' + d.getDate()).slice(-2);
-            let month = ('0' + (d.getMonth() + 1)).slice(-2);
-            let year = String(d.getFullYear()).slice(-2);
-            let notaPrefix = 'WRL.' + day + month + year + '.';
-            (store.appData.produksi || []).forEach(row => {
-                if(row['No Nota'] && String(row['No Nota']).startsWith(notaPrefix)) {
-                    let parts = String(row['No Nota']).split('.');
-                    if (parts.length > 2) {
-                        let n = parseInt(parts[2]);
-                        if(!isNaN(n) && n > maxNota) maxNota = n;
-                    }
-                }
-            });
-            let generatedNota = notaPrefix + String(maxNota + 1).padStart(3, '0');
-
-            // Reset form for Add mode
+            // Nomor Nota dialokasikan atomik via Firebase runTransaction saat Simpan (bukan max+1 lokal)
             formData.value = {
-                ID: '', 'No Nota': generatedNota, 'ID Pelanggan': '', 'Nama Pelanggan': '', 'No Telpon': '',
-                Status: 'Proses', Pembayaran: 'Belum Lunas', 'Total Harga': 0, Diskon: 0, 'Sisa Bayar': 0, DP: 0,
+                ID: '', 'No Nota': '', 'ID Pelanggan': '', 'Nama Pelanggan': '', 'No Telpon': '',
+                Status: 'Proses', Pembayaran: 'Belum Lunas', 'Cara Bayar': '', 'Total Harga': 0, Diskon: 0, 'Sisa Bayar': 0, DP: 0,
                 'Layanan': '', 'Detail Layanan JSON': '[]', 'Foto': '', 'Waktu Masuk': '', 'Kg Terpakai': 0, 'Potongan Member': 0
             };
             txItems.value = [{ id: 1, type: '', serviceId: '', price: 0, qty: 1, subtotal: 0, showDropdown: false, searchQuery: '' }];
@@ -653,6 +772,7 @@ watch(() => props.isOpen, (newVal) => {
             selectedCustomer.value = null;
             imagePreview.value = '';
             imageFile.value = null;
+            calculateTotals();
         }
         
         setTimeout(() => {
@@ -700,7 +820,7 @@ watch(() => props.isOpen, (newVal) => {
                                 
                                 <div class="mb-4">
                                     <label class="block text-[0.6875rem] font-bold text-slate-600 mb-1.5 uppercase">No Nota</label>
-                                    <input type="text" v-model="formData['No Nota']" disabled class="w-full px-4 py-3 rounded-xl bg-slate-100 border border-slate-200 text-slate-400 font-mono font-bold text-sm cursor-not-allowed text-center tracking-widest">
+                                    <input type="text" v-model="formData['No Nota']" disabled placeholder="Otomatis berurutan saat simpan" class="w-full px-4 py-3 rounded-xl bg-slate-100 border border-slate-200 text-slate-400 font-mono font-bold text-sm cursor-not-allowed text-center tracking-widest">
                                 </div>
                                 
                                 <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
@@ -721,8 +841,8 @@ watch(() => props.isOpen, (newVal) => {
                                         </div>
 
                                         <!-- Member Info -->
-                                        <div v-if="selectedCustomer && Number(selectedCustomer['Sisa Kuota (Kg)'] || 0) > 0" class="mt-2 px-3 py-2 bg-indigo-50 border border-indigo-100 rounded-xl text-indigo-700 text-xs font-bold flex items-center gap-2 transition-all">
-                                            <i class="ph-fill ph-diamonds-four"></i> Member: Sisa Kuota {{ selectedCustomer['Sisa Kuota (Kg)'] }} Kg
+                                        <div v-if="selectedCustomer && effectiveCustomerQuota > 0" class="mt-2 px-3 py-2 bg-indigo-50 border border-indigo-100 rounded-xl text-indigo-700 text-xs font-bold flex items-center gap-2 transition-all">
+                                            <i class="ph-fill ph-diamonds-four"></i> Member: Kuota Tersedia {{ effectiveCustomerQuota }} Kg
                                         </div>
                                     </div>
                                     
@@ -788,7 +908,7 @@ watch(() => props.isOpen, (newVal) => {
                                         <div class="flex gap-3 items-end">
                                             <div class="w-1/3">
                                                 <label class="block text-[0.625rem] font-black text-slate-400 mb-1.5 uppercase">{{ item.type === 'Kiloan' ? 'Bobot (Kg)' : 'Qty (Pcs)' }}</label>
-                                                <input type="number" step="any" min="0.1" v-model.number="item.qty" @focus="handleQtyFocus($event)" @input="calculateItemSubtotal(item)" @keydown.enter.prevent="focusDiskon()" class="qty-input w-full px-3 py-2.5 rounded-xl bg-white border border-slate-200 focus:border-teal-400 outline-none text-sm font-black text-slate-700 text-center" :id="`qty-input-${index}`">
+                                                <input type="number" step="any" min="1" v-model.number="item.qty" @focus="handleQtyFocus($event)" @input="calculateItemSubtotal(item)" @blur="finalizeItemQty(item)" @keydown.enter.prevent="finalizeItemQty(item); focusDiskon()" class="qty-input w-full px-3 py-2.5 rounded-xl bg-white border border-slate-200 focus:border-teal-400 outline-none text-sm font-black text-slate-700 text-center" :id="`qty-input-${index}`">
                                             </div>
                                             <div class="w-2/3">
                                                 <label class="block text-[0.625rem] font-black text-slate-400 mb-1.5 uppercase text-right">Subtotal</label>
@@ -797,6 +917,9 @@ watch(() => props.isOpen, (newVal) => {
                                                 </div>
                                             </div>
                                         </div>
+                                        <p v-if="item.type === 'Kiloan' && Number(item.qty) > 0 && Number(item.qty) < 1" class="text-[0.625rem] font-bold text-amber-600 mt-1.5">
+                                            Minimum perhitungan kiloan 1 Kg (otomatis dibulatkan menjadi 1 Kg).
+                                        </p>
                                     </div>
                                 </div>
                                 
@@ -832,20 +955,24 @@ watch(() => props.isOpen, (newVal) => {
                                     <div class="flex-1 flex flex-col gap-3">
                                         <div>
                                             <label class="block text-[0.6875rem] font-bold text-slate-600 mb-1.5 uppercase">Diskon (Rp)</label>
-                                            <input type="number" v-model.number="formData.Diskon" @focus="scrollToActive($event)" placeholder="Rp 0" class="diskon-input w-full px-4 py-3 rounded-xl bg-slate-50 border border-slate-200 outline-none text-sm font-bold focus:ring-2 focus:ring-teal-300 font-mono text-slate-700">
+                                            <input type="number" min="0" :max="subtotalAll" v-model.number="formData.Diskon" @focus="scrollToActive($event)" @blur="sanitizeDiskonOnBlur" placeholder="Rp 0" class="diskon-input w-full px-4 py-3 rounded-xl bg-slate-50 border border-slate-200 outline-none text-sm font-bold focus:ring-2 focus:ring-teal-300 font-mono text-slate-700">
                                         </div>
                                         <div>
                                             <label class="block text-[0.6875rem] font-bold text-slate-600 mb-1.5 uppercase">Status Pembayaran</label>
                                             <select v-model="formData.Pembayaran" class="w-full px-4 py-3 rounded-xl bg-slate-50 border border-slate-200 outline-none text-sm font-bold focus:ring-2 focus:ring-teal-300 text-slate-700">
-                                                <option value="Belum Lunas">Belum Lunas</option>
-                                                <option value="Lunas">Lunas</option>
-                                                <option value="DP">DP</option>
-                                                <option v-if="selectedCustomer && Number(selectedCustomer['Sisa Kuota (Kg)'] || 0) > 0" value="Potong Kuota" class="font-bold text-indigo-600">💎 Potong Kuota (Member)</option>
+                                                <option v-for="pOpt in PAYMENT_STATUSES.filter(x => x !== 'Potong Kuota')" :key="pOpt" :value="pOpt">{{ pOpt }}</option>
+                                                <option v-if="(selectedCustomer && effectiveCustomerQuota > 0) || formData.Pembayaran === 'Potong Kuota'" value="Potong Kuota" class="font-bold text-indigo-600">💎 Potong Kuota (Member)</option>
+                                            </select>
+                                        </div>
+                                        <div v-if="formData.Pembayaran === 'Lunas' || formData.Pembayaran === 'DP'" class="fade-in">
+                                            <label class="block text-[0.6875rem] font-bold text-slate-600 mb-1.5 uppercase">Cara Bayar (Opsional)</label>
+                                            <select v-model="formData['Cara Bayar']" class="w-full px-4 py-3 rounded-xl bg-slate-50 border border-slate-200 outline-none text-sm font-bold focus:ring-2 focus:ring-teal-300 text-slate-700">
+                                                <option v-for="mOpt in PAYMENT_METHODS" :key="mOpt" :value="mOpt">{{ mOpt || '- Pilih Cara Bayar -' }}</option>
                                             </select>
                                         </div>
                                         <div v-if="formData.Pembayaran === 'DP'" class="fade-in">
-                                            <label class="block text-[0.6875rem] font-bold text-slate-600 mb-1.5 uppercase">Nominal DP</label>
-                                            <input type="number" v-model.number="formData.DP" @focus="scrollToActive($event)" placeholder="Rp 0" class="w-full px-4 py-3 rounded-xl bg-slate-50 border border-slate-200 outline-none text-sm font-bold focus:ring-2 focus:ring-teal-300 font-mono text-slate-700">
+                                            <label class="block text-[0.6875rem] font-bold text-slate-600 mb-1.5 uppercase">Nominal DP (Maks Rp {{ formatRupiah(formData['Total Harga']) }})</label>
+                                            <input type="number" min="0" :max="formData['Total Harga']" v-model.number="formData.DP" @focus="scrollToActive($event)" @blur="sanitizeDpOnBlur" placeholder="Rp 0" class="w-full px-4 py-3 rounded-xl bg-slate-50 border border-slate-200 outline-none text-sm font-bold focus:ring-2 focus:ring-teal-300 font-mono text-slate-700">
                                         </div>
                                     </div>
                                 </div>

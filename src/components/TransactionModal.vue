@@ -1,6 +1,6 @@
 <script setup>
 import { ref, watch, computed } from 'vue';
-import { useAppStore } from '../stores/useAppStore';
+import { useAppStore, PAYMENT_STATUSES, TX_STATUSES, PAYMENT_METHODS } from '../stores/useAppStore';
 
 const store = useAppStore();
 
@@ -25,17 +25,30 @@ const displayFields = [
     { key: 'No Nota', type: 'text' },
     { key: 'Nama Pelanggan', type: 'text' },
     { key: 'Layanan', type: 'textarea' },
-    { key: 'Status', type: 'select', options: ['Proses', 'Selesai', 'Diambil', 'Batal'] },
+    { key: 'Status', type: 'select', options: TX_STATUSES },
     { key: 'Diskon', type: 'number' },
     { key: 'Total Harga', type: 'number' },
-    { key: 'Pembayaran', type: 'select', options: ['Cash', 'Transfer', 'Qris', 'Belum Bayar'] },
+    { key: 'Pembayaran', type: 'select', options: PAYMENT_STATUSES },
+    { key: 'Cara Bayar', type: 'select', options: PAYMENT_METHODS },
+    { key: 'DP', type: 'number' },
     { key: 'Kasir', type: 'text', disabled: true },
     { key: 'Keterangan', type: 'textarea' }
 ];
 
 watch(() => props.isOpen, (newVal) => {
     if (newVal && props.initialData) {
-        formData.value = { ...props.initialData };
+        const legacyMethod = store.extractLegacyPaymentMethod(props.initialData.Pembayaran);
+        formData.value = {
+            ...props.initialData,
+            Status: store.normalizeTxStatus(props.initialData.Status),
+            Pembayaran: store.normalizePaymentStatus(props.initialData.Pembayaran, {
+                hasQuotaUsed: parseFloat(props.initialData['Kg Terpakai']) > 0,
+                totalHarga: props.initialData['Total Harga']
+            }),
+            'Cara Bayar': props.initialData['Cara Bayar'] || legacyMethod || '',
+            DP: Number(props.initialData.DP || 0),
+            Diskon: Number(props.initialData.Diskon || 0)
+        };
     }
 });
 
@@ -44,7 +57,44 @@ const closeModal = () => {
 };
 
 const saveModal = () => {
-    emit('save', { ...formData.value });
+    const diskonVal = Number(formData.value.Diskon === '' || formData.value.Diskon === null ? 0 : formData.value.Diskon);
+    if (isNaN(diskonVal) || diskonVal < 0) {
+        alert('Diskon tidak boleh negatif!');
+        return;
+    }
+    const totalVal = Number(formData.value['Total Harga'] === '' || formData.value['Total Harga'] === null ? 0 : formData.value['Total Harga']);
+    if (isNaN(totalVal) || totalVal < 0) {
+        alert('Total Harga tidak boleh negatif!');
+        return;
+    }
+
+    const normPmb = store.normalizePaymentStatus(formData.value.Pembayaran);
+    const normStatus = store.normalizeTxStatus(formData.value.Status);
+    let dpVal = Number(formData.value.DP === '' || formData.value.DP === null ? 0 : formData.value.DP);
+
+    if (normPmb === 'DP') {
+        if (isNaN(dpVal) || dpVal < 0 || dpVal > totalVal) {
+            alert('Nominal DP harus antara Rp 0 hingga Rp ' + totalVal.toLocaleString('id-ID') + '!');
+            return;
+        }
+    } else {
+        dpVal = 0;
+    }
+
+    let sisaBayar = 0;
+    if (normPmb === 'DP') sisaBayar = Math.max(0, totalVal - dpVal);
+    else if (normPmb === 'Belum Lunas' || (normPmb === 'Potong Kuota' && totalVal > 0)) sisaBayar = totalVal;
+
+    emit('save', {
+        ...formData.value,
+        Status: normStatus,
+        Pembayaran: normPmb,
+        'Cara Bayar': (normPmb === 'Lunas' || normPmb === 'DP') ? (formData.value['Cara Bayar'] || '') : '',
+        Diskon: diskonVal,
+        'Total Harga': totalVal,
+        DP: dpVal,
+        'Sisa Bayar': sisaBayar
+    });
 };
 
 const formatRupiah = (number) => {
@@ -52,10 +102,10 @@ const formatRupiah = (number) => {
 };
 
 const customerDetail = computed(() => {
-    if (!formData.value || !formData.value['ID Pelanggan']) return { nama: 'Unknown', hp: '-' };
-    const cust = (store.appData.pelanggan || []).find(p => p.ID === formData.value['ID Pelanggan'] || p['Nama Pelanggan'] === formData.value['Nama Pelanggan']);
+    if (!formData.value) return { nama: 'Unknown', hp: '-' };
+    const cust = store.findCustomerRecord(formData.value['ID Pelanggan'], formData.value['Nama Pelanggan']);
     if (cust) return { nama: cust['Nama Pelanggan'], hp: cust['No Telpon'] || '-', sisaKuota: parseFloat(cust['Sisa Kuota (Kg)']) || 0 };
-    return { nama: formData.value['Nama Pelanggan'] || 'Unknown', hp: '-' };
+    return { nama: formData.value['Nama Pelanggan'] || 'Unknown', hp: formData.value['No Telpon'] || '-', sisaKuota: 0 };
 });
 
 const txItems = computed(() => {
@@ -77,22 +127,24 @@ const calculatedValues = computed(() => {
         try {
             let parsed = JSON.parse(formData.value['Detail Layanan JSON']);
             if (!Array.isArray(parsed)) {
-                diskonTx = parsed.diskon || 0;
+                diskonTx = Math.max(0, Number(parsed.diskon || 0));
                 potonganMemberTx = parsed.potonganMember || 0;
                 subtotalTx = parsed.subtotal || subtotalTx;
             }
         } catch(e) {}
     }
     
-    let totalHarga = Number(formData.value['Total Harga'] || 0);
-    let pmbStatusVal = formData.value['Pembayaran'] || 'Belum Lunas';
-    if (totalHarga === 0 && subtotalTx > 0 && diskonTx === 0) { pmbStatusVal = 'Potong Kuota'; }
+    let totalHarga = Math.max(0, Number(formData.value['Total Harga'] || 0));
+    let pmbStatusVal = store.normalizePaymentStatus(formData.value['Pembayaran'], {
+        hasQuotaUsed: kgTerpakaiTx > 0 || (totalHarga === 0 && subtotalTx > 0 && diskonTx === 0),
+        totalHarga
+    });
     let isPureMember = (totalHarga === 0 && pmbStatusVal === 'Potong Kuota');
     
-    let currentSisaKuotaView = customerDetail.value.sisaKuota;
+    let currentSisaKuotaView = customerDetail.value.sisaKuota || 0;
     currentSisaKuotaView = Math.round(currentSisaKuotaView * 100) / 100;
     
-    let dp = Number(formData.value['DP'] || 0);
+    let dp = Math.min(Math.max(0, Number(formData.value['DP'] || 0)), totalHarga);
     
     return {
         subtotalTx, diskonTx, totalHarga, pmbStatusVal, isPureMember,
@@ -168,7 +220,7 @@ const txImage = computed(() => {
                                 <div class="text-slate-500 font-medium text-[0.75rem]">Status</div>
                                 <div class="text-right">
                                     <span class="px-2.5 py-1 rounded-lg text-[0.625rem] font-extrabold uppercase tracking-wider"
-                                          :class="formData.Status === 'Proses' ? 'bg-amber-100 text-amber-700' : 'bg-emerald-100 text-emerald-700'">
+                                          :class="formData.Status === 'Proses' ? 'bg-amber-100 text-amber-700' : (formData.Status === 'Batal' ? 'bg-rose-100 text-rose-700' : (formData.Status === 'Diambil' ? 'bg-blue-100 text-blue-700' : 'bg-emerald-100 text-emerald-700'))">
                                         {{ formData.Status }}
                                     </span>
                                 </div>
@@ -221,7 +273,7 @@ const txImage = computed(() => {
                                         <div class="font-semibold text-slate-800 text-right">Rp {{ calculatedValues.dp.toLocaleString('id-ID') }}</div>
                                         <div class="col-span-2 border-b border-dashed border-slate-200 my-1"></div>
                                         <div class="text-slate-500 font-medium text-[0.75rem]">Sisa Tagihan</div>
-                                        <div class="font-black text-rose-500 text-right text-[0.9375rem]">Rp {{ (calculatedValues.totalHarga - calculatedValues.dp).toLocaleString('id-ID') }}</div>
+                                        <div class="font-black text-rose-500 text-right text-[0.9375rem]">Rp {{ Math.max(0, calculatedValues.totalHarga - calculatedValues.dp).toLocaleString('id-ID') }}</div>
                                     </template>
                                 </template>
                             </div>

@@ -1,6 +1,6 @@
 <script setup>
 import { ref, computed, watch } from 'vue';
-import { useAppStore } from '../stores/useAppStore';
+import { useAppStore, PAYMENT_STATUSES, TX_STATUSES } from '../stores/useAppStore';
 import TransactionModal from '../components/TransactionModal.vue';
 import TransactionFormModal from '../components/TransactionFormModal.vue';
 
@@ -63,9 +63,21 @@ const applyBulkUpdate = async () => {
         if (bulkStatus.value) updateData.Status = bulkStatus.value;
         if (bulkPembayaran.value) updateData.Pembayaran = bulkPembayaran.value;
 
-        let updatesArray = selectedRows.value.map(id => ({ id, data: updateData }));
-        await store.updateBulkRecord('Produksi', updatesArray);
-        
+        const updatesArray = selectedRows.value.map(id => ({ id, data: updateData }));
+        const res = await store.updateBulkRecord('Produksi', updatesArray);
+
+        if (!res || !res.ok || res.failedCount > 0) {
+            const okCount = res?.successCount || 0;
+            const failCount = res?.failedCount ?? updatesArray.length;
+            const qCount = res?.queuedCount || 0;
+            const errNote = res?.errors?.length ? `\n${res.errors.slice(0, 3).join('\n')}` : '';
+            alert(
+                `Update massal selesai sebagian: ${okCount} berhasil ke Firebase, ${failCount} gagal` +
+                (qCount > 0 ? ` (${qCount} masuk antrean sinkronisasi).` : '.') +
+                errNote
+            );
+        }
+
         selectedRows.value = [];
         bulkStatus.value = '';
         bulkPembayaran.value = '';
@@ -103,9 +115,11 @@ const filteredAndSortedData = computed(() => {
     
     if (filterPayment.value !== 'all') {
         data = data.filter(d => {
-            const rawBayar = (d.Pembayaran || '').trim();
-            const statusBayar = rawBayar || 'Belum Lunas';
-            return statusBayar.toLowerCase() === filterPayment.value.toLowerCase();
+            const normBayar = store.normalizePaymentStatus(d.Pembayaran, {
+                hasQuotaUsed: parseFloat(d['Kg Terpakai']) > 0,
+                totalHarga: d['Total Harga']
+            });
+            return normBayar.toLowerCase() === filterPayment.value.toLowerCase();
         });
     }
 
@@ -235,9 +249,21 @@ const deleteRow = async (id) => {
     }
 };
 
+const getNormalizedBayar = (tx) => {
+    return store.normalizePaymentStatus(tx?.Pembayaran, {
+        hasQuotaUsed: parseFloat(tx?.['Kg Terpakai']) > 0,
+        totalHarga: tx?.['Total Harga']
+    });
+};
+
 const saveModalData = async (formData) => {
     if (modalInitialData.value && modalInitialData.value.ID) {
-        await store.updateRecord('Produksi', modalInitialData.value.ID, formData);
+        try {
+            await store.updateTransactionWithQuota(modalInitialData.value.ID, formData);
+        } catch (err) {
+            alert('Gagal memperbarui transaksi: ' + (err?.message || err));
+            return;
+        }
     }
     isModalOpen.value = false;
 };
@@ -262,6 +288,20 @@ const handleModalEdit = (data) => {
         <TransactionFormModal :isOpen="isTxFormOpen" :initialData="txFormInitialData" @close="isTxFormOpen = false" @saved="isTxFormOpen = false" />
 
         <div class="w-full max-w-7xl flex-1 flex flex-col min-h-0">
+            <!-- Banner Antrean Sinkronisasi Offline -->
+            <div v-if="store.pendingSyncCount > 0 || store.lastSyncQueueError" class="mb-3 px-4 py-2.5 rounded-2xl bg-amber-50 border border-amber-200 text-amber-900 flex flex-wrap items-center justify-between gap-2 text-xs font-bold shadow-xs shrink-0">
+                <div class="flex items-center gap-2 min-w-0">
+                    <i :class="['ph-bold text-base shrink-0', store.isFlushingSyncQueue ? 'ph-spinner animate-spin text-teal-600' : 'ph-cloud-slash text-amber-600']"></i>
+                    <span class="truncate">
+                        <template v-if="store.pendingSyncCount > 0">{{ store.pendingSyncCount }} transaksi belum tersinkron</template>
+                        <template v-else>{{ store.lastSyncQueueError }}</template>
+                    </span>
+                </div>
+                <button v-if="store.pendingSyncCount > 0" @click="store.flushSyncQueue(true)" :disabled="store.isFlushingSyncQueue" class="px-3 py-1 rounded-xl bg-amber-600 hover:bg-amber-700 text-white font-bold text-[11px] shrink-0 active:scale-95 transition disabled:opacity-60">
+                    {{ store.isFlushingSyncQueue ? 'Menyinkronkan...' : 'Sinkronkan sekarang' }}
+                </button>
+            </div>
+
             <div class="bg-white rounded-2xl sm:rounded-[1.5rem] shadow-sm border border-slate-100 flex flex-col flex-1 overflow-hidden min-h-0 min-w-0">
                 <div class="p-2.5 sm:p-5 flex flex-col lg:flex-row justify-between items-start lg:items-center bg-white z-10 shrink-0 gap-2.5 sm:gap-3 border-b border-slate-100">
                     <!-- Left Side: Date Filters and Bulk Actions -->
@@ -280,10 +320,7 @@ const handleModalEdit = (data) => {
                             <!-- Payment Filter -->
                             <select v-model="filterPayment" class="h-[34px] px-2 rounded-lg bg-slate-50 border border-slate-200 text-[0.8125rem] font-bold text-slate-600 outline-none focus:ring-1 focus:ring-teal-400 cursor-pointer" :class="filterPayment !== 'all' ? 'border-teal-400 bg-teal-50/50 text-teal-800' : ''">
                                 <option value="all">Semua Bayar</option>
-                                <option value="Belum Lunas">Belum Lunas</option>
-                                <option value="Lunas">Lunas</option>
-                                <option value="DP">DP</option>
-                                <option value="Potong Kuota">Potong Kuota</option>
+                                <option v-for="p in PAYMENT_STATUSES" :key="p" :value="p">{{ p }}</option>
                             </select>
                         </div>
 
@@ -295,10 +332,7 @@ const handleModalEdit = (data) => {
                             <span class="text-[0.6875rem] font-bold text-slate-500 whitespace-nowrap bg-slate-100 px-2 py-1.5 rounded-md border border-slate-200">{{ selectedRows.length }} dipilih</span>
                             <select v-model="bulkStatus" class="h-[34px] text-[0.8125rem] font-semibold border border-slate-200 rounded-lg bg-white text-slate-600 focus:border-teal-400 focus:ring-1 focus:ring-teal-400 outline-none cursor-pointer shadow-sm px-2">
                                 <option value="" disabled selected>Ubah Status...</option>
-                                <option value="Proses">Proses</option>
-                                <option value="Selesai">Selesai</option>
-                                <option value="Diambil">Diambil</option>
-                                <option value="Batal">Batal</option>
+                                <option v-for="s in TX_STATUSES" :key="s" :value="s">{{ s }}</option>
                             </select>
                             <select v-model="bulkPembayaran" class="h-[34px] text-[0.8125rem] font-semibold border border-slate-200 rounded-lg bg-white text-slate-600 focus:border-teal-400 focus:ring-1 focus:ring-teal-400 outline-none cursor-pointer shadow-sm px-2">
                                 <option value="" disabled selected>Ubah Bayar...</option>
@@ -410,29 +444,26 @@ const handleModalEdit = (data) => {
                                     <span v-else-if="tx.Status === 'Diambil'" class="inline-flex items-center justify-center px-1.5 sm:px-2 py-0.5 rounded-full text-[0.5625rem] sm:text-[0.6875rem] font-bold bg-white text-blue-500 border border-blue-300 whitespace-nowrap">
                                         <i class="ph-bold ph-check mr-0.5 sm:mr-1 text-[0.625rem] sm:text-[0.75rem]"></i> DIAMBIL
                                     </span>
+                                    <span v-else-if="tx.Status === 'Batal'" class="inline-flex items-center justify-center px-1.5 sm:px-2 py-0.5 rounded-full text-[0.5625rem] sm:text-[0.6875rem] font-bold bg-rose-50 text-rose-600 border border-rose-200 whitespace-nowrap">
+                                        <i class="ph-bold ph-x mr-0.5 sm:mr-1 text-[0.625rem] sm:text-[0.75rem]"></i> BATAL
+                                    </span>
                                     <span v-else class="inline-flex items-center justify-center px-1.5 sm:px-2 py-0.5 rounded-full text-[0.5625rem] sm:text-[0.6875rem] font-bold bg-white text-slate-500 border border-slate-300 uppercase whitespace-nowrap">
                                         {{ (tx.Status || 'UNKNOWN').toUpperCase() }}
                                     </span>
                                 </td>
                                 
                                 <td class="hidden md:table-cell !text-center px-3 py-2.5">
-                                    <span v-if="tx.Pembayaran === 'Lunas'" class="inline-flex items-center px-2 py-0.5 rounded-full text-[0.6875rem] font-bold bg-emerald-50 text-emerald-600 border border-emerald-200 whitespace-nowrap">
+                                    <span v-if="getNormalizedBayar(tx) === 'Lunas'" class="inline-flex items-center px-2 py-0.5 rounded-full text-[0.6875rem] font-bold bg-emerald-50 text-emerald-600 border border-emerald-200 whitespace-nowrap">
                                         <i class="ph-bold ph-check-circle mr-1 text-[0.75rem]"></i> LUNAS
                                     </span>
-                                    <span v-else-if="tx.Pembayaran === 'Belum Lunas'" class="inline-flex items-center px-2 py-0.5 rounded-full text-[0.6875rem] font-bold bg-rose-50 text-rose-500 border border-rose-200 whitespace-nowrap">
+                                    <span v-else-if="getNormalizedBayar(tx) === 'Belum Lunas'" class="inline-flex items-center px-2 py-0.5 rounded-full text-[0.6875rem] font-bold bg-rose-50 text-rose-500 border border-rose-200 whitespace-nowrap">
                                         <i class="ph-bold ph-x-circle mr-1 text-[0.75rem]"></i> BELUM
                                     </span>
-                                    <span v-else-if="tx.Pembayaran === 'DP'" class="inline-flex items-center px-2 py-0.5 rounded-full text-[0.6875rem] font-bold bg-amber-50 text-amber-600 border border-amber-200 whitespace-nowrap">
+                                    <span v-else-if="getNormalizedBayar(tx) === 'DP'" class="inline-flex items-center px-2 py-0.5 rounded-full text-[0.6875rem] font-bold bg-amber-50 text-amber-600 border border-amber-200 whitespace-nowrap">
                                         <i class="ph-bold ph-coins mr-1 text-[0.75rem]"></i> DP
                                     </span>
-                                    <span v-else-if="tx.Pembayaran === 'Potong Kuota'" class="inline-flex items-center px-2 py-0.5 rounded-full text-[0.6875rem] font-bold bg-indigo-50 text-indigo-600 border border-indigo-200 whitespace-nowrap">
+                                    <span v-else-if="getNormalizedBayar(tx) === 'Potong Kuota'" class="inline-flex items-center px-2 py-0.5 rounded-full text-[0.6875rem] font-bold bg-indigo-50 text-indigo-600 border border-indigo-200 whitespace-nowrap">
                                         <i class="ph-bold ph-ticket mr-1 text-[0.75rem]"></i> KUOTA
-                                    </span>
-                                    <span v-else-if="tx.Pembayaran === 'Transfer'" class="inline-flex items-center px-2 py-0.5 rounded-full text-[0.6875rem] font-bold bg-blue-50 text-blue-600 border border-blue-200 whitespace-nowrap">
-                                        <i class="ph-bold ph-bank mr-1 text-[0.75rem]"></i> TRANSFER
-                                    </span>
-                                    <span v-else class="inline-flex items-center px-2 py-0.5 rounded-full text-[0.6875rem] font-bold bg-slate-50 text-slate-500 border border-slate-200 uppercase whitespace-nowrap">
-                                        {{ (tx.Pembayaran || '-').toUpperCase() }}
                                     </span>
                                 </td>
                                 

@@ -73,8 +73,32 @@ const getTransactionKg = (tx) => {
     return Math.round(totalKg * 10) / 10;
 };
 
+const getTxFinanceBreakdown = (item) => {
+    if (!item) return { isBatal: true, omzet: 0, piutang: 0, dpMasuk: 0 };
+    const status = store.normalizeTxStatus(item['Status']);
+    if (status === 'Batal') {
+        return { isBatal: true, omzet: 0, piutang: 0, dpMasuk: 0 };
+    }
+    const total = Math.max(0, parseRupiah(item['Total Harga']));
+    const pmb = store.normalizePaymentStatus(item['Pembayaran'], {
+        hasQuotaUsed: parseFloat(item['Kg Terpakai']) > 0,
+        totalHarga: total
+    });
+    if (pmb === 'Lunas') {
+        return { isBatal: false, omzet: total, piutang: 0, dpMasuk: 0 };
+    }
+    if (pmb === 'DP') {
+        const dp = Math.min(Math.max(0, parseRupiah(item['DP'])), total);
+        return { isBatal: false, omzet: 0, piutang: Math.max(0, total - dp), dpMasuk: dp };
+    }
+    if (pmb === 'Potong Kuota') {
+        return { isBatal: false, omzet: 0, piutang: total > 0 ? total : 0, dpMasuk: 0 };
+    }
+    return { isBatal: false, omzet: 0, piutang: total, dpMasuk: 0 };
+};
+
 const dashboardStats = computed(() => {
-    let masuk = 0, proses = 0, selesai = 0, pendapatan = 0;
+    let masuk = 0, proses = 0, selesai = 0, batal = 0, batalTotal = 0, pendapatan = 0, piutang = 0;
     const produksi = store.appData.produksi || [];
     
     const today = new Date();
@@ -84,21 +108,31 @@ const dashboardStats = computed(() => {
 
     produksi.forEach(item => {
         if (!item) return;
-        const status = item['Status'] || '';
+        const status = store.normalizeTxStatus(item['Status']);
+        const txDate = parseTxDate(item['Waktu Masuk']);
+        const isToday = Boolean(txDate && txDate.getFullYear() === todayY && txDate.getMonth() === todayM && txDate.getDate() === todayD);
+
+        if (status === 'Batal') {
+            batalTotal++;
+            if (isToday) batal++;
+            return; // Kecualikan transaksi Batal dari pesanan aktif & omzet/piutang
+        }
+
         if (status === 'Proses') {
             proses++;
         } else if (status === 'Selesai' || status === 'Diambil') {
             selesai++;
         }
-        
-        const txDate = parseTxDate(item['Waktu Masuk']);
-        if (txDate && txDate.getFullYear() === todayY && txDate.getMonth() === todayM && txDate.getDate() === todayD) {
+
+        if (isToday) {
+            const fin = getTxFinanceBreakdown(item);
             masuk++;
-            pendapatan += parseRupiah(item['Total Harga']);
+            pendapatan += fin.omzet;
+            piutang += fin.piutang;
         }
     });
 
-    return { masuk, proses, selesai, pendapatan };
+    return { masuk, proses, selesai, batal, batalTotal, pendapatan, piutang };
 });
 
 const laporanKg = computed(() => {
@@ -121,37 +155,52 @@ const laporanKg = computed(() => {
         selM = parseInt(parts[1], 10);
     }
 
-    let harian = { kg: 0, trx: 0, pendapatan: 0 };
-    let mingguan = { kg: 0, trx: 0, pendapatan: 0 };
-    let bulanan = { kg: 0, trx: 0, pendapatan: 0 };
+    let harian = { kg: 0, trx: 0, pendapatan: 0, piutang: 0, batal: 0 };
+    let mingguan = { kg: 0, trx: 0, pendapatan: 0, piutang: 0, batal: 0 };
+    let bulanan = { kg: 0, trx: 0, pendapatan: 0, piutang: 0, batal: 0 };
 
     produksi.forEach(item => {
         if (!item) return;
         const txDate = parseTxDate(item['Waktu Masuk']);
         if (!txDate) return;
 
-        const kg = getTransactionKg(item);
-        const rp = parseRupiah(item['Total Harga']);
+        const fin = getTxFinanceBreakdown(item);
+        const kg = fin.isBatal ? 0 : getTransactionKg(item);
 
         // Harian
         if (txDate.getFullYear() === todayY && txDate.getMonth() === todayM && txDate.getDate() === todayD) {
-            harian.kg += kg;
-            harian.trx += 1;
-            harian.pendapatan += rp;
+            if (fin.isBatal) {
+                harian.batal += 1;
+            } else {
+                harian.kg += kg;
+                harian.trx += 1;
+                harian.pendapatan += fin.omzet;
+                harian.piutang += fin.piutang;
+            }
         }
 
         // Mingguan (7 Hari Terakhir)
         if (txDate >= weekStart && txDate <= weekEnd) {
-            mingguan.kg += kg;
-            mingguan.trx += 1;
-            mingguan.pendapatan += rp;
+            if (fin.isBatal) {
+                mingguan.batal += 1;
+            } else {
+                mingguan.kg += kg;
+                mingguan.trx += 1;
+                mingguan.pendapatan += fin.omzet;
+                mingguan.piutang += fin.piutang;
+            }
         }
 
         // Bulanan (Filter)
         if (txDate.getFullYear() === selY && (txDate.getMonth() + 1) === selM) {
-            bulanan.kg += kg;
-            bulanan.trx += 1;
-            bulanan.pendapatan += rp;
+            if (fin.isBatal) {
+                bulanan.batal += 1;
+            } else {
+                bulanan.kg += kg;
+                bulanan.trx += 1;
+                bulanan.pendapatan += fin.omzet;
+                bulanan.piutang += fin.piutang;
+            }
         }
     });
 
@@ -161,19 +210,25 @@ const laporanKg = computed(() => {
         harian: {
             kg: Math.round(harian.kg * 10) / 10,
             trx: harian.trx,
-            pendapatan: harian.pendapatan
+            pendapatan: harian.pendapatan,
+            piutang: harian.piutang,
+            batal: harian.batal
         },
         mingguan: {
             kg: Math.round(mingguan.kg * 10) / 10,
             trx: mingguan.trx,
             pendapatan: mingguan.pendapatan,
+            piutang: mingguan.piutang,
+            batal: mingguan.batal,
             startDateStr: formatShortDate(weekStart),
             endDateStr: formatShortDate(today)
         },
         bulanan: {
             kg: Math.round(bulanan.kg * 10) / 10,
             trx: bulanan.trx,
-            pendapatan: bulanan.pendapatan
+            pendapatan: bulanan.pendapatan,
+            piutang: bulanan.piutang,
+            batal: bulanan.batal
         }
     };
 });
@@ -239,7 +294,29 @@ const formatWaktu = (val) => {
                 <div class="absolute -right-4 -top-4 w-16 h-16 sm:w-24 sm:h-24 rounded-full bg-white/20 blur-[2px] group-hover:scale-110 transition-transform duration-500"></div>
                 <div class="absolute -bottom-6 -right-2 w-12 h-12 sm:w-16 sm:h-16 rounded-full bg-white/10 blur-[1px] group-hover:scale-125 transition-transform duration-500"></div>
                 <div class="relative z-10 w-9 h-9 sm:w-12 sm:h-12 lg:w-14 lg:h-14 rounded-xl sm:rounded-2xl bg-white/20 backdrop-blur-sm flex items-center justify-center text-xl sm:text-2xl lg:text-3xl mr-2.5 sm:mr-4 lg:mr-5 shadow-inner border border-white/10 shrink-0"><i class="ph-fill ph-wallet text-white"></i></div>
-                <div class="relative z-10 overflow-hidden min-w-0 w-full"><p class="text-[0.625rem] sm:text-[0.6875rem] font-extrabold text-indigo-100 uppercase tracking-wider mb-0.5 sm:mb-1 truncate">Pendapatan Hari Ini</p><h3 class="text-base sm:text-2xl lg:text-3xl font-black truncate leading-tight">{{ formatRupiah(dashboardStats.pendapatan) }}</h3></div>
+                <div class="relative z-10 overflow-hidden min-w-0 w-full"><p class="text-[0.625rem] sm:text-[0.6875rem] font-extrabold text-indigo-100 uppercase tracking-wider mb-0.5 sm:mb-1 truncate">Omzet Lunas Hari Ini</p><h3 class="text-base sm:text-2xl lg:text-3xl font-black truncate leading-tight">{{ formatRupiah(dashboardStats.pendapatan) }}</h3></div>
+            </div>
+        </div>
+
+        <!-- PIUTANG & TRANSAKSI BATAL HARI INI (TERPISAH DARI OMZET) -->
+        <div class="grid grid-cols-2 gap-2.5 sm:gap-4 mb-5 sm:mb-8 shrink-0">
+            <div class="bg-amber-50/90 border border-amber-200 rounded-2xl p-3 sm:px-5 sm:py-3.5 flex items-center justify-between gap-2 shadow-2xs">
+                <div class="min-w-0">
+                    <p class="text-[0.625rem] sm:text-xs font-black uppercase tracking-wider text-amber-700 truncate">Piutang Hari Ini (Belum Lunas / DP)</p>
+                    <p class="text-sm sm:text-lg font-black text-amber-900 truncate">{{ formatRupiah(dashboardStats.piutang) }}</p>
+                </div>
+                <div class="w-8 h-8 sm:w-10 sm:h-10 rounded-xl bg-amber-100 text-amber-700 flex items-center justify-center shrink-0">
+                    <i class="ph-bold ph-hand-coins text-lg"></i>
+                </div>
+            </div>
+            <div class="bg-rose-50/90 border border-rose-200 rounded-2xl p-3 sm:px-5 sm:py-3.5 flex items-center justify-between gap-2 shadow-2xs">
+                <div class="min-w-0">
+                    <p class="text-[0.625rem] sm:text-xs font-black uppercase tracking-wider text-rose-700 truncate">Dibatalkan (Hari Ini / Total)</p>
+                    <p class="text-sm sm:text-lg font-black text-rose-900 truncate">{{ dashboardStats.batal }} / {{ dashboardStats.batalTotal }} Pesanan</p>
+                </div>
+                <div class="w-8 h-8 sm:w-10 sm:h-10 rounded-xl bg-rose-100 text-rose-700 flex items-center justify-center shrink-0">
+                    <i class="ph-bold ph-prohibit text-lg"></i>
+                </div>
             </div>
         </div>
 
@@ -296,7 +373,7 @@ const formatWaktu = (val) => {
                             <div class="bg-gradient-to-br from-emerald-500 to-teal-600 p-2.5 sm:p-4 px-3 sm:px-5 rounded-xl sm:rounded-2xl shadow-md shadow-emerald-500/20 text-white flex items-center justify-between group-hover:shadow-lg transition-shadow">
                                 <div class="overflow-hidden w-full mr-2 sm:mr-3">
                                     <p class="text-[0.625rem] sm:text-[0.6875rem] font-black uppercase tracking-wider text-emerald-100 mb-0.5 sm:mb-1 flex items-center gap-1 sm:gap-1.5">
-                                        <i class="ph-bold ph-wallet text-xs sm:text-sm text-white"></i> Total Omzet / Pendapatan
+                                        <i class="ph-bold ph-wallet text-xs sm:text-sm text-white"></i> Omzet Lunas
                                     </p>
                                     <div class="text-lg sm:text-2xl lg:text-3xl font-black truncate text-white tracking-tight leading-tight">
                                         {{ formatRupiah(laporanKg.harian.pendapatan) }}
@@ -310,13 +387,16 @@ const formatWaktu = (val) => {
                     </div>
 
                     <!-- Footer Details -->
-                    <div class="mt-2.5 sm:mt-4 pt-2.5 sm:pt-3.5 border-t border-slate-100 flex items-center justify-between text-[0.6875rem] sm:text-xs font-bold text-slate-500">
+                    <div class="mt-2.5 sm:mt-4 pt-2.5 sm:pt-3.5 border-t border-slate-100 flex flex-wrap items-center justify-between gap-1.5 text-[0.6875rem] sm:text-xs font-bold text-slate-500">
                         <span class="flex items-center gap-1 sm:gap-1.5 bg-slate-50 px-2 sm:px-2.5 py-1 sm:py-1.5 rounded-lg sm:rounded-xl border border-slate-100 text-slate-700">
                             <i class="ph-fill ph-receipt text-emerald-500 text-xs sm:text-sm"></i>
                             Volume: <strong class="text-slate-900 font-black">{{ laporanKg.harian.trx }} Pesanan</strong>
                         </span>
-                        <span v-if="laporanKg.harian.trx > 0" class="text-[0.625rem] sm:text-[0.7rem] bg-emerald-50 text-emerald-700 font-black px-2 sm:px-2.5 py-0.5 sm:py-1 rounded-lg sm:rounded-xl border border-emerald-100">
-                            ~{{ formatRupiah(laporanKg.harian.pendapatan / laporanKg.harian.trx) }}/trx
+                        <span class="text-[0.625rem] sm:text-[0.7rem] bg-amber-50 text-amber-800 font-black px-2 sm:px-2.5 py-0.5 sm:py-1 rounded-lg sm:rounded-xl border border-amber-200/80">
+                            Piutang: {{ formatRupiah(laporanKg.harian.piutang) }}
+                        </span>
+                        <span v-if="laporanKg.harian.batal > 0" class="text-[0.625rem] sm:text-[0.7rem] bg-rose-50 text-rose-700 font-black px-2 py-0.5 rounded-lg border border-rose-200">
+                            Batal: {{ laporanKg.harian.batal }}
                         </span>
                     </div>
                 </div>
@@ -361,7 +441,7 @@ const formatWaktu = (val) => {
                             <div class="bg-gradient-to-br from-blue-500 to-cyan-600 p-2.5 sm:p-4 px-3 sm:px-5 rounded-xl sm:rounded-2xl shadow-md shadow-blue-500/20 text-white flex items-center justify-between group-hover:shadow-lg transition-shadow">
                                 <div class="overflow-hidden w-full mr-2 sm:mr-3">
                                     <p class="text-[0.625rem] sm:text-[0.6875rem] font-black uppercase tracking-wider text-blue-100 mb-0.5 sm:mb-1 flex items-center gap-1 sm:gap-1.5">
-                                        <i class="ph-bold ph-wallet text-xs sm:text-sm text-white"></i> Total Omzet / Pendapatan
+                                        <i class="ph-bold ph-wallet text-xs sm:text-sm text-white"></i> Omzet Lunas
                                     </p>
                                     <div class="text-lg sm:text-2xl lg:text-3xl font-black truncate text-white tracking-tight leading-tight">
                                         {{ formatRupiah(laporanKg.mingguan.pendapatan) }}
@@ -375,13 +455,16 @@ const formatWaktu = (val) => {
                     </div>
 
                     <!-- Footer Details -->
-                    <div class="mt-2.5 sm:mt-4 pt-2.5 sm:pt-3.5 border-t border-slate-100 flex items-center justify-between text-[0.6875rem] sm:text-xs font-bold text-slate-500">
+                    <div class="mt-2.5 sm:mt-4 pt-2.5 sm:pt-3.5 border-t border-slate-100 flex flex-wrap items-center justify-between gap-1.5 text-[0.6875rem] sm:text-xs font-bold text-slate-500">
                         <span class="flex items-center gap-1 sm:gap-1.5 bg-slate-50 px-2 sm:px-2.5 py-1 sm:py-1.5 rounded-lg sm:rounded-xl border border-slate-100 text-slate-700">
                             <i class="ph-fill ph-receipt text-blue-500 text-xs sm:text-sm"></i>
                             Volume: <strong class="text-slate-900 font-black">{{ laporanKg.mingguan.trx }} Pesanan</strong>
                         </span>
-                        <span v-if="laporanKg.mingguan.trx > 0" class="text-[0.625rem] sm:text-[0.7rem] bg-blue-50 text-blue-700 font-black px-2.5 py-0.5 sm:py-1 rounded-lg sm:rounded-xl border border-blue-100">
-                            ~{{ formatRupiah(laporanKg.mingguan.pendapatan / laporanKg.mingguan.trx) }}/trx
+                        <span class="text-[0.625rem] sm:text-[0.7rem] bg-amber-50 text-amber-800 font-black px-2 sm:px-2.5 py-0.5 sm:py-1 rounded-lg sm:rounded-xl border border-amber-200/80">
+                            Piutang: {{ formatRupiah(laporanKg.mingguan.piutang) }}
+                        </span>
+                        <span v-if="laporanKg.mingguan.batal > 0" class="text-[0.625rem] sm:text-[0.7rem] bg-rose-50 text-rose-700 font-black px-2 py-0.5 rounded-lg border border-rose-200">
+                            Batal: {{ laporanKg.mingguan.batal }}
                         </span>
                     </div>
                 </div>
@@ -433,7 +516,7 @@ const formatWaktu = (val) => {
                             <div class="bg-gradient-to-br from-purple-600 to-indigo-600 p-2.5 sm:p-4 px-3 sm:px-5 rounded-xl sm:rounded-2xl shadow-md shadow-purple-500/20 text-white flex items-center justify-between group-hover:shadow-lg transition-shadow">
                                 <div class="overflow-hidden w-full mr-2 sm:mr-3">
                                     <p class="text-[0.625rem] sm:text-[0.6875rem] font-black uppercase tracking-wider text-purple-100 mb-0.5 sm:mb-1 flex items-center gap-1 sm:gap-1.5">
-                                        <i class="ph-bold ph-wallet text-xs sm:text-sm text-white"></i> Total Omzet / Pendapatan
+                                        <i class="ph-bold ph-wallet text-xs sm:text-sm text-white"></i> Omzet Lunas
                                     </p>
                                     <div class="text-lg sm:text-2xl lg:text-3xl font-black truncate text-white tracking-tight leading-tight">
                                         {{ formatRupiah(laporanKg.bulanan.pendapatan) }}
@@ -447,13 +530,16 @@ const formatWaktu = (val) => {
                     </div>
 
                     <!-- Footer Details -->
-                    <div class="mt-2.5 sm:mt-4 pt-2.5 sm:pt-3.5 border-t border-slate-100 flex items-center justify-between text-[0.6875rem] sm:text-xs font-bold text-slate-500">
+                    <div class="mt-2.5 sm:mt-4 pt-2.5 sm:pt-3.5 border-t border-slate-100 flex flex-wrap items-center justify-between gap-1.5 text-[0.6875rem] sm:text-xs font-bold text-slate-500">
                         <span class="flex items-center gap-1 sm:gap-1.5 bg-slate-50 px-2 sm:px-2.5 py-1 sm:py-1.5 rounded-lg sm:rounded-xl border border-slate-100 text-slate-700">
                             <i class="ph-fill ph-receipt text-purple-500 text-xs sm:text-sm"></i>
                             Volume: <strong class="text-slate-900 font-black">{{ laporanKg.bulanan.trx }} Pesanan</strong>
                         </span>
-                        <span v-if="laporanKg.bulanan.trx > 0" class="text-[0.625rem] sm:text-[0.7rem] bg-purple-50 text-purple-700 font-black px-2 sm:px-2.5 py-0.5 sm:py-1 rounded-lg sm:rounded-xl border border-purple-100">
-                            ~{{ formatRupiah(laporanKg.bulanan.pendapatan / laporanKg.bulanan.trx) }}/trx
+                        <span class="text-[0.625rem] sm:text-[0.7rem] bg-amber-50 text-amber-800 font-black px-2 sm:px-2.5 py-0.5 sm:py-1 rounded-lg sm:rounded-xl border border-amber-200/80">
+                            Piutang: {{ formatRupiah(laporanKg.bulanan.piutang) }}
+                        </span>
+                        <span v-if="laporanKg.bulanan.batal > 0" class="text-[0.625rem] sm:text-[0.7rem] bg-rose-50 text-rose-700 font-black px-2 py-0.5 rounded-lg border border-rose-200">
+                            Batal: {{ laporanKg.bulanan.batal }}
                         </span>
                     </div>
                 </div>
@@ -508,6 +594,7 @@ const formatWaktu = (val) => {
                                 <span :class="['px-2.5 py-1 rounded-full text-xs font-black uppercase tracking-wider inline-block shadow-2xs border', 
                                     tx.Status === 'Proses' ? 'bg-orange-50 text-orange-600 border-orange-200/80' : 
                                     tx.Status === 'Selesai' ? 'bg-teal-50 text-teal-600 border-teal-200/80' : 
+                                    tx.Status === 'Batal' ? 'bg-rose-50 text-rose-600 border-rose-200/80' :
                                     'bg-slate-50 text-slate-600 border-slate-200/80']">
                                     {{ tx.Status }}
                                 </span>
