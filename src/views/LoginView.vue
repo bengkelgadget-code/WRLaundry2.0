@@ -1,5 +1,5 @@
 <script setup>
-import { ref } from 'vue';
+import { ref, computed } from 'vue';
 import { useRouter } from 'vue-router';
 import { useAppStore } from '../stores/useAppStore';
 
@@ -8,30 +8,33 @@ const store = useAppStore();
 
 const username = ref('');
 const password = ref('');
+const isSubmitting = ref(false);
+const localError = ref('');
 
-const handleLogin = () => {
-    // In a real app we would check `store.appData.users`
-    // but the original code has a hardcoded check or simple checks.
-    // For now we simulate it.
-    const users = store.appData.users || [];
-    let found = users.find(u => u['Username'] === username.value && String(u['Password']) === String(password.value));
-    
-    // Also support default admin if DB is empty
-    if (username.value === 'admin' && password.value === 'admin123') {
-        found = { 'Username': 'admin', 'Role': 'Admin', 'Nama': 'Admin Utama' };
-    }
+const displayError = computed(() => localError.value || store.authError || '');
 
-    if (found) {
-        localStorage.setItem('zettbotUserAuth', JSON.stringify(found));
-        store.currentUser = found;
-        
-        if (String(found['Role']).toUpperCase() === 'STAFF') {
-            router.push('/staff');
+const handleLogin = async () => {
+    if (isSubmitting.value) return;
+    localError.value = '';
+    store.authError = '';
+    isSubmitting.value = true;
+
+    try {
+        const userProfile = await store.loginWithUsername(username.value, password.value);
+        const role = store.normalizeUserRole(userProfile?.Role);
+
+        if (role === 'STAFF') {
+            router.replace('/admin/staff');
+        } else if (role === 'ADMIN') {
+            router.replace('/admin');
         } else {
-            router.push('/admin');
+            await store.logoutUser('Role akun tidak valid. Akses ditolak.');
+            localError.value = 'Role akun tidak valid. Hubungi Admin.';
         }
-    } else {
-        alert('Username atau password salah!');
+    } catch (err) {
+        localError.value = err?.message || 'Username atau password salah!';
+    } finally {
+        isSubmitting.value = false;
     }
 };
 </script>
@@ -48,23 +51,32 @@ const handleLogin = () => {
                 <p class="text-[0.6875rem] text-slate-400 font-bold tracking-widest uppercase">System Authorization</p>
             </div>
             <div class="p-10 pt-4 bg-white/50">
+                <div v-if="displayError" class="mb-5 p-3.5 rounded-xl bg-rose-50 border border-rose-200 text-rose-600 text-xs font-bold flex items-start gap-2.5 fade-in">
+                    <i class="ph-bold ph-warning-circle text-base shrink-0 mt-0.5"></i>
+                    <span>{{ displayError }}</span>
+                </div>
                 <form @submit.prevent="handleLogin">
                     <div class="mb-5 group">
                         <label class="block text-[0.625rem] font-bold text-slate-400 mb-2 uppercase tracking-widest transition-colors group-focus-within:text-slate-700">Username</label>
                         <div class="relative flex items-center">
                             <i class="ph-bold ph-user absolute left-4 text-slate-400 text-lg transition-colors group-focus-within:text-slate-700"></i>
-                            <input type="text" v-model="username" required class="w-full pl-12 pr-4 py-3.5 rounded-xl bg-slate-50 border border-slate-200 focus:border-teal-400 focus:bg-white focus:ring-4 focus:ring-teal-50 outline-none transition-all font-semibold text-slate-700 text-sm" placeholder="Masukkan username">
+                            <input type="text" v-model="username" required autocomplete="username" :disabled="isSubmitting" class="w-full pl-12 pr-4 py-3.5 rounded-xl bg-slate-50 border border-slate-200 focus:border-teal-400 focus:bg-white focus:ring-4 focus:ring-teal-50 outline-none transition-all font-semibold text-slate-700 text-sm disabled:opacity-60" placeholder="Masukkan username">
                         </div>
                     </div>
                     <div class="mb-8 group">
                         <label class="block text-[0.625rem] font-bold text-slate-400 mb-2 uppercase tracking-widest transition-colors group-focus-within:text-slate-700">Password</label>
                         <div class="relative flex items-center">
                             <i class="ph-bold ph-lock-key absolute left-4 text-slate-400 text-lg transition-colors group-focus-within:text-slate-700"></i>
-                            <input type="password" v-model="password" required class="w-full pl-12 pr-4 py-3.5 rounded-xl bg-slate-50 border border-slate-200 focus:border-teal-400 focus:bg-white focus:ring-4 focus:ring-teal-50 outline-none transition-all font-semibold text-slate-700 text-sm" placeholder="••••••••">
+                            <input type="password" v-model="password" required autocomplete="current-password" :disabled="isSubmitting" class="w-full pl-12 pr-4 py-3.5 rounded-xl bg-slate-50 border border-slate-200 focus:border-teal-400 focus:bg-white focus:ring-4 focus:ring-teal-50 outline-none transition-all font-semibold text-slate-700 text-sm disabled:opacity-60" placeholder="••••••••">
                         </div>
                     </div>
-                    <button type="submit" class="w-full bg-gradient-to-r from-teal-400 to-teal-500 hover:from-teal-500 hover:to-teal-600 text-white font-bold tracking-wide py-4 px-4 rounded-xl shadow-lg shadow-teal-500/30 transition-all flex items-center justify-center text-[0.875rem] active:scale-[0.98]">
-                        MASUK <i class="ph-bold ph-arrow-right ml-2 text-lg"></i>
+                    <button type="submit" :disabled="isSubmitting" class="w-full bg-gradient-to-r from-teal-400 to-teal-500 hover:from-teal-500 hover:to-teal-600 text-white font-bold tracking-wide py-4 px-4 rounded-xl shadow-lg shadow-teal-500/30 transition-all flex items-center justify-center text-[0.875rem] active:scale-[0.98] disabled:opacity-60 disabled:cursor-not-allowed">
+                        <template v-if="isSubmitting">
+                            <i class="ph-bold ph-spinner animate-spin mr-2 text-lg"></i> MEMVERIFIKASI...
+                        </template>
+                        <template v-else>
+                            MASUK <i class="ph-bold ph-arrow-right ml-2 text-lg"></i>
+                        </template>
                     </button>
                 </form>
             </div>

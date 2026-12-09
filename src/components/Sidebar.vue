@@ -12,14 +12,21 @@ const router = useRouter();
 const route = useRoute();
 const store = useAppStore();
 
-const userProfileName = computed(() => store.currentUser?.Nama || 'Admin Utama');
-const userProfileRole = computed(() => store.currentUser?.Role || 'Admin');
+const userProfileName = computed(() =>
+    store.currentUser?.['Nama Lengkap'] ||
+    store.currentUser?.['Nama User'] ||
+    store.currentUser?.Nama ||
+    store.currentUser?.Username ||
+    'Pengguna'
+);
+const userProfileRole = computed(() => {
+    const r = String(store.currentUser?.Role || '').trim().toUpperCase();
+    return (r === 'ADMIN' || r === 'STAFF') ? r : '';
+});
 const userProfileAvatar = computed(() => userProfileName.value.charAt(0).toUpperCase());
 
 const menuGroups = computed(() => {
-    const isStaff = String(userProfileRole.value).toUpperCase() === 'STAFF';
-    
-    if (isStaff) {
+    if (userProfileRole.value === 'STAFF') {
         return [
             {
                 title: 'MAIN MENU',
@@ -28,6 +35,10 @@ const menuGroups = computed(() => {
                 ]
             }
         ];
+    }
+
+    if (userProfileRole.value !== 'ADMIN') {
+        return []; // Default-deny bila role kosong / tidak dikenal
     }
     
     return [
@@ -60,9 +71,8 @@ const menuGroups = computed(() => {
     ];
 });
 
-const logout = () => {
-    localStorage.removeItem('zettbotUserAuth');
-    store.currentUser = null;
+const logout = async () => {
+    await store.logoutUser();
     router.push('/');
 };
 

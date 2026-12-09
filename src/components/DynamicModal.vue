@@ -26,6 +26,14 @@ watch(() => props.isOpen, (newVal) => {
                 formData.value[f.key] = f.type === 'number' ? 0 : '';
             });
         }
+        // Jangan pernah mengisi nilai password lama ke dalam input modal
+        props.fields.forEach(f => {
+            if (f.type === 'password') {
+                formData.value[f.key] = '';
+            }
+        });
+    } else {
+        formData.value = {};
     }
 });
 
@@ -56,32 +64,38 @@ const saveModal = () => {
             
             <!-- Body -->
             <div class="p-6 overflow-y-auto max-h-[70vh] flex flex-col gap-4">
-                <div v-for="field in fields" :key="field.key" class="flex flex-col gap-1.5">
-                    <label class="text-xs font-bold text-slate-600 uppercase tracking-wide">{{ field.key }}</label>
-                    
-                    <textarea v-if="field.type === 'textarea'"
-                        v-model="formData[field.key]"
-                        rows="3"
-                        :disabled="isViewOnly"
-                        :class="{'bg-slate-100 cursor-not-allowed text-slate-500': isViewOnly}"
-                        class="w-full px-4 py-2.5 rounded-xl border border-slate-200 text-sm font-semibold text-slate-700 focus:outline-none focus:border-teal-400 focus:ring-1 focus:ring-teal-400 transition-all"></textarea>
-                    
-                    <select v-else-if="field.type === 'select'"
-                        v-model="formData[field.key]"
-                        :disabled="isViewOnly"
-                        :class="{'bg-slate-100 cursor-not-allowed text-slate-500': isViewOnly}"
-                        class="w-full px-4 py-2.5 rounded-xl border border-slate-200 text-sm font-semibold text-slate-700 focus:outline-none focus:border-teal-400 focus:ring-1 focus:ring-teal-400 transition-all">
-                        <option value="" disabled>-- Pilih {{ field.key }} --</option>
-                        <option v-for="opt in field.options" :key="opt" :value="opt">{{ opt }}</option>
-                    </select>
+                <template v-for="field in fields" :key="field.key">
+                    <div v-if="!field.hidden" class="flex flex-col gap-1.5">
+                        <label class="text-xs font-bold text-slate-600 uppercase tracking-wide">{{ field.label || field.key }}</label>
+                        
+                        <textarea v-if="field.type === 'textarea'"
+                            v-model="formData[field.key]"
+                            rows="3"
+                            :disabled="isViewOnly"
+                            :class="{'bg-slate-100 cursor-not-allowed text-slate-500': isViewOnly}"
+                            class="w-full px-4 py-2.5 rounded-xl border border-slate-200 text-sm font-semibold text-slate-700 focus:outline-none focus:border-teal-400 focus:ring-1 focus:ring-teal-400 transition-all"></textarea>
+                        
+                        <select v-else-if="field.type === 'select'"
+                            v-model="formData[field.key]"
+                            :disabled="isViewOnly"
+                            :class="{'bg-slate-100 cursor-not-allowed text-slate-500': isViewOnly}"
+                            class="w-full px-4 py-2.5 rounded-xl border border-slate-200 text-sm font-semibold text-slate-700 focus:outline-none focus:border-teal-400 focus:ring-1 focus:ring-teal-400 transition-all">
+                            <option value="" disabled>-- Pilih {{ field.key }} --</option>
+                            <option v-for="opt in field.options" :key="opt" :value="opt">{{ opt }}</option>
+                        </select>
 
-                    <input v-else
-                        :type="field.type === 'number' ? 'number' : 'text'"
-                        v-model="formData[field.key]"
-                        :disabled="isViewOnly"
-                        :class="{'bg-slate-100 cursor-not-allowed text-slate-500': isViewOnly}"
-                        class="w-full px-4 py-2.5 rounded-xl border border-slate-200 text-sm font-semibold text-slate-700 focus:outline-none focus:border-teal-400 focus:ring-1 focus:ring-teal-400 transition-all" />
-                </div>
+                        <input v-else
+                            :type="field.type === 'password' ? 'password' : (field.type === 'number' ? 'number' : 'text')"
+                            v-model="formData[field.key]"
+                            :disabled="isViewOnly || field.disabled"
+                            :placeholder="field.placeholder || ''"
+                            :autocomplete="field.type === 'password' ? 'new-password' : 'off'"
+                            :class="{'bg-slate-100 cursor-not-allowed text-slate-500': isViewOnly || field.disabled}"
+                            class="w-full px-4 py-2.5 rounded-xl border border-slate-200 text-sm font-semibold text-slate-700 focus:outline-none focus:border-teal-400 focus:ring-1 focus:ring-teal-400 transition-all" />
+
+                        <p v-if="field.hint" class="text-[0.6875rem] font-medium text-slate-400 leading-snug">{{ field.hint }}</p>
+                    </div>
+                </template>
             </div>
             
             <!-- Footer -->

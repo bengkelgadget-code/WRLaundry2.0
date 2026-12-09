@@ -53,38 +53,64 @@ const router = createRouter({
   ]
 });
 
-// Setup auth guard
+// Setup Firebase Auth guard (default-deny; localStorage TIDAK pernah dipercaya sebagai otorisasi)
 router.beforeEach(async (to, from) => {
-  const userStr = localStorage.getItem('zettbotUserAuth');
-  
-  if (to.name !== 'login' && !userStr) {
-    return { name: 'login' };
+  const { useAppStore } = await import('../stores/useAppStore');
+  const store = useAppStore();
+
+  // Jika navigasi berasal dari halaman admin menuju login setelah sesi lokal dihapus (mis. logout di StaffView)
+  if (from.path.startsWith('/admin') && to.name === 'login' && !store.currentUser && !localStorage.getItem('zettbotUserAuth')) {
+    await store.logoutUser();
+    return true;
   }
-  
-  if (userStr) {
-    try {
-      const user = JSON.parse(userStr);
-      const { useAppStore } = await import('../stores/useAppStore');
-      const store = useAppStore();
-      store.currentUser = user;
-      
-      // If navigating to login but already logged in, redirect to dashboard
-      if (to.name === 'login' || to.path === '/') {
-          if (String(user.Role).toUpperCase() === 'STAFF') {
-              return '/admin/staff';
-          } else {
-              return '/admin';
-          }
-      }
-      
-      if (String(user.Role).toUpperCase() === 'STAFF' && to.path !== '/admin/staff' && to.path !== '/admin/pengaturan') {
-        return '/admin/staff';
-      }
-    } catch(e) {
-      // If parsing fails, force login
-      if (to.name !== 'login') return { name: 'login' };
+
+  // Wajib menunggu Firebase Auth state + validasi ID token; abaikan zettbotUserAuth sebagai bukti login
+  const fbUser = await store.waitForAuthReady();
+
+  if (!fbUser) {
+    store.clearCurrentUserSession();
+    if (to.name !== 'login') {
+      return { name: 'login' };
+    }
+    return true;
+  }
+
+  // Ambil profil, keberadaan, status aktif, dan Role langsung dari node users di RTDB berdasarkan UID
+  const userProfile = await store.resolveAuthenticatedUser(fbUser, true);
+  const role = store.normalizeUserRole(userProfile?.Role);
+
+  if (!userProfile || !role) {
+    if (to.name !== 'login') {
+      return { name: 'login' };
+    }
+    return true;
+  }
+
+  // Sudah terautentikasi dan valid: cegah masuk ke halaman login
+  if (to.name === 'login' || to.path === '/') {
+    if (role === 'STAFF') {
+      return '/admin/staff';
+    }
+    if (role === 'ADMIN') {
+      return '/admin';
     }
   }
+
+  // Batasi Staff hanya ke halaman POS Staff (/admin/staff); Pengaturan & Master Data dilarang
+  if (role === 'STAFF') {
+    if (to.path !== '/admin/staff') {
+      return '/admin/staff';
+    }
+    return true;
+  }
+
+  if (role === 'ADMIN') {
+    return true;
+  }
+
+  // Default-deny untuk role yang tidak dikenal
+  await store.logoutUser('Akses ditolak: role pengguna tidak dikenal.');
+  return { name: 'login' };
 });
 
 export default router;

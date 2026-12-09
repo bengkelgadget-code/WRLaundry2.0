@@ -75,8 +75,9 @@ const sheetConfigs = {
         fields: [
             { key: 'Nama User', type: 'text' },
             { key: 'Username', type: 'text' },
-            { key: 'Password', type: 'text' },
-            { key: 'Role', type: 'select', options: ['ADMIN', 'STAFF'] }
+            { key: 'Password', type: 'password' },
+            { key: 'Role', type: 'select', options: ['ADMIN', 'STAFF'] },
+            { key: 'Status', type: 'select', options: ['Aktif', 'Nonaktif'] }
         ]
     }
 };
@@ -93,6 +94,47 @@ const currentConfig = computed(() => {
 const currentFields = computed(() => {
     if (!currentConfig.value) return [];
     return currentConfig.value.fields.map(f => {
+        if (currentSheet.value === 'Users') {
+            const isEdit = Boolean(modalInitialData.value && modalInitialData.value.ID);
+            const hasUid = Boolean(modalInitialData.value?.UID);
+            const isOwnAccount = hasUid && modalInitialData.value?.UID === store.firebaseUser?.uid;
+
+            if (f.key === 'Username') {
+                return {
+                    ...f,
+                    disabled: isEdit && hasUid,
+                    placeholder: 'Contoh: kasir1 (tanpa spasi)',
+                    hint: (isEdit && hasUid)
+                        ? 'Username akun yang sudah aktif di Auth tidak dapat diubah.'
+                        : 'Hanya huruf, angka, titik, underscore (_), atau strip (-) tanpa spasi.'
+                };
+            }
+
+            if (f.key === 'Password') {
+                let placeholder = 'Minimal 6 karakter';
+                let hint = 'Password disimpan aman lewat Firebase Auth dan tidak pernah ditampilkan kembali.';
+                if (isEdit) {
+                    if (!hasUid) {
+                        placeholder = 'Kosongkan untuk migrasi saat login, atau isi min. 6 karakter';
+                        hint = 'User ini belum termigrasi. Anda bisa langsung set password baru (min. 6 karakter) atau kosongkan agar termigrasi saat login pertama kali.';
+                    } else if (isOwnAccount) {
+                        placeholder = 'Kosongkan jika tidak mengubah password Anda';
+                        hint = 'Isi minimal 6 karakter hanya jika ingin mengganti password akun Anda sendiri.';
+                    } else {
+                        placeholder = 'Dikelola di Firebase Auth';
+                        hint = 'Password user lain yang sudah aktif di Auth hanya dapat direset lewat Firebase Console.';
+                    }
+                }
+                return {
+                    ...f,
+                    label: isEdit ? 'Password Baru (Opsional)' : 'Password (Min. 6 Karakter)',
+                    hidden: isViewOnly.value,
+                    disabled: isEdit && hasUid && !isOwnAccount,
+                    placeholder,
+                    hint
+                };
+            }
+        }
         if (f.relation) {
             let relatedData = store.appData[f.relation] || [];
             let options = [];
@@ -164,9 +206,9 @@ const filteredAndSortedData = computed(() => {
     if (searchQuery.value) {
         const q = searchQuery.value.toLowerCase();
         data = data.filter(d => {
-            return currentConfig.value.fields.some(f => 
-                String(d[f.key]||'').toLowerCase().includes(q)
-            ) || String(d.ID||'').toLowerCase().includes(q);
+            return currentConfig.value.fields
+                .filter(f => f.type !== 'password' && f.key !== 'Password')
+                .some(f => String(d[f.key]||'').toLowerCase().includes(q)) || String(d.ID||'').toLowerCase().includes(q);
         });
     }
     
@@ -224,32 +266,147 @@ const formatValue = (key, value) => {
 // ACTIONS
 const openAddModal = () => {
     modalTitle.value = `Tambah ${currentConfig.value.title}`;
-    modalInitialData.value = null;
+    modalInitialData.value = currentSheet.value === 'Users'
+        ? { 'Nama User': '', Username: '', Password: '', Role: 'STAFF', Status: 'Aktif' }
+        : null;
     isViewOnly.value = false;
     isModalOpen.value = true;
 };
 
+const sanitizeUserForModal = (row) => ({
+    ...row,
+    'Nama User': row['Nama User'] || row['Nama Lengkap'] || row.Nama || '',
+    Role: store.normalizeUserRole(row.Role) || '',
+    Status: store.isUserActive(row) ? 'Aktif' : 'Nonaktif',
+    Password: ''
+});
+
 const openEditModal = (row) => {
     modalTitle.value = `Edit ${currentConfig.value.title}`;
-    modalInitialData.value = row;
+    modalInitialData.value = currentSheet.value === 'Users' ? sanitizeUserForModal(row) : row;
     isViewOnly.value = false;
     isModalOpen.value = true;
 };
 
 const openViewModal = (row) => {
     modalTitle.value = `Detail ${currentConfig.value.title}`;
-    modalInitialData.value = row;
+    modalInitialData.value = currentSheet.value === 'Users' ? sanitizeUserForModal(row) : row;
     isViewOnly.value = true;
     isModalOpen.value = true;
 };
 
 const deleteRow = async (id) => {
-    if (confirm(`Apakah Anda yakin ingin menghapus data ini (${id})?`)) {
-        await store.deleteRecord(currentSheet.value, id);
+    const confirmMsg = currentSheet.value === 'Users'
+        ? `Apakah Anda yakin ingin menghapus user ini (${id})? Sesi login user tersebut akan langsung dihentikan.`
+        : `Apakah Anda yakin ingin menghapus data ini (${id})?`;
+    if (confirm(confirmMsg)) {
+        if (currentSheet.value === 'Users') {
+            try {
+                await store.deleteExistingUserRecord(id);
+            } catch (err) {
+                alert('Gagal menghapus user: ' + (err?.message || err));
+            }
+        } else {
+            await store.deleteRecord(currentSheet.value, id);
+        }
     }
 };
 
 const saveModalData = async (formData) => {
+    if (currentSheet.value === 'Users') {
+        try {
+            const namaUser = String(formData['Nama User'] || '').trim();
+            const username = String(formData.Username || '').trim();
+            const rawPassword = String(formData.Password || '');
+            const role = store.normalizeUserRole(formData.Role);
+            const status = formData.Status === 'Nonaktif' ? 'Nonaktif' : 'Aktif';
+            const editingId = modalInitialData.value?.ID || null;
+
+            if (!namaUser || !username) {
+                alert('Nama User dan Username wajib diisi.');
+                return;
+            }
+            if (!/^[a-zA-Z0-9._-]+$/.test(username)) {
+                alert('Username hanya boleh berisi huruf, angka, titik, underscore (_), atau strip (-) tanpa spasi.');
+                return;
+            }
+            if (!role) {
+                alert('Role wajib dipilih (ADMIN atau STAFF).');
+                return;
+            }
+
+            const existingUsers = store.appData.users || [];
+            const dupUsername = existingUsers.find(u =>
+                u && String(u.ID) !== String(editingId) &&
+                String(u.Username || '').trim().toLowerCase() === username.toLowerCase()
+            );
+            if (dupUsername) {
+                alert('Username sudah digunakan oleh user lain.');
+                return;
+            }
+
+            if (editingId) {
+                const original = existingUsers.find(u => u && String(u.ID) === String(editingId)) || modalInitialData.value;
+                let nextUid = original?.UID || '';
+                let nextPasswordMarker = (original?.Password === 'MIGRATED' || nextUid) ? 'MIGRATED' : (original?.Password || '');
+
+                if (nextUid && original?.Username && username.toLowerCase() !== String(original.Username).trim().toLowerCase()) {
+                    alert('Username untuk akun yang sudah aktif di Firebase Auth tidak dapat diubah.');
+                    return;
+                }
+
+                if (rawPassword) {
+                    if (rawPassword.length < 6) {
+                        alert('Password baru minimal 6 karakter.');
+                        return;
+                    }
+                    if (!nextUid) {
+                        nextUid = await store.createFirebaseAuthUser(username, rawPassword);
+                        nextPasswordMarker = 'MIGRATED';
+                    } else if (nextUid === store.firebaseUser?.uid) {
+                        await store.updateOwnFirebasePassword(rawPassword);
+                        nextPasswordMarker = 'MIGRATED';
+                    } else {
+                        alert('Password user lain yang sudah aktif di Firebase Auth tidak dapat diubah dari sini. Kosongkan kolom Password untuk mengedit data user, atau reset melalui Firebase Console.');
+                        return;
+                    }
+                }
+
+                await store.updateExistingUserRecord(editingId, {
+                    'Nama User': namaUser,
+                    'Nama Lengkap': namaUser,
+                    Username: username,
+                    Password: nextPasswordMarker,
+                    UID: nextUid,
+                    Role: role,
+                    Status: status,
+                    Aktif: status === 'Aktif'
+                });
+            } else {
+                if (!rawPassword || rawPassword.length < 6) {
+                    alert('Password wajib diisi minimal 6 karakter untuk user baru.');
+                    return;
+                }
+                const uid = await store.createFirebaseAuthUser(username, rawPassword);
+                await store.saveNewUserRecord({
+                    'Nama User': namaUser,
+                    'Nama Lengkap': namaUser,
+                    Username: username,
+                    Password: 'MIGRATED',
+                    UID: uid,
+                    Role: role,
+                    Status: status,
+                    Aktif: status === 'Aktif'
+                });
+            }
+
+            isModalOpen.value = false;
+        } catch (err) {
+            alert(err?.message || 'Gagal menyimpan data user.');
+        }
+        return;
+    }
+
     if (modalInitialData.value && modalInitialData.value.ID) {
         // Edit mode
         await store.updateRecord(currentSheet.value, modalInitialData.value.ID, formData);
@@ -322,7 +479,21 @@ const saveModalData = async (formData) => {
                             
                             <td class="px-4 py-3" v-for="field in currentConfig.fields" :key="field.key">
                                 <template v-if="field.key === 'Status'">
-                                    <span class="px-2.5 py-1 bg-slate-100 text-slate-600 rounded-full text-[0.6875rem] font-bold uppercase">{{ row[field.key] || '-' }}</span>
+                                    <span v-if="currentSheet === 'Users'" :class="store.isUserActive(row) ? 'bg-emerald-50 text-emerald-700 border border-emerald-200' : 'bg-rose-50 text-rose-600 border border-rose-200'" class="px-2.5 py-1 rounded-full text-[0.6875rem] font-bold uppercase">
+                                        {{ store.isUserActive(row) ? 'Aktif' : 'Nonaktif' }}
+                                    </span>
+                                    <span v-else class="px-2.5 py-1 bg-slate-100 text-slate-600 rounded-full text-[0.6875rem] font-bold uppercase">{{ row[field.key] || '-' }}</span>
+                                </template>
+                                <template v-else-if="field.key === 'Password'">
+                                    <span v-if="row.Password === 'MIGRATED' || row.UID" class="inline-flex items-center gap-1 px-2.5 py-1 bg-emerald-50 text-emerald-700 border border-emerald-200 rounded-full text-[0.6875rem] font-bold whitespace-nowrap">
+                                        <i class="ph-bold ph-shield-check"></i> Auth Aktif
+                                    </span>
+                                    <span v-else class="inline-flex items-center gap-1 px-2.5 py-1 bg-amber-50 text-amber-700 border border-amber-200 rounded-full text-[0.6875rem] font-bold whitespace-nowrap">
+                                        <i class="ph-bold ph-clock"></i> Belum Migrasi
+                                    </span>
+                                </template>
+                                <template v-else-if="field.key === 'Nama User'">
+                                    <div class="text-[0.8125rem] font-bold text-slate-800">{{ row['Nama User'] || row['Nama Lengkap'] || row.Nama || '-' }}</div>
                                 </template>
                                 <template v-else-if="field.key === 'Sisa Kuota (Kg)'">
                                     <span class="px-2.5 py-1 bg-indigo-50 text-indigo-600 rounded text-[0.6875rem] font-bold whitespace-nowrap">{{ row[field.key] || '-' }} {{ row[field.key] && row[field.key] !== '-' ? 'Kg' : '' }}</span>
