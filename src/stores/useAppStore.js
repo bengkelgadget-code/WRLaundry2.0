@@ -143,6 +143,16 @@ import {
     updatePassword
 } from 'firebase/auth';
 import { getCloudinaryConfig, uploadToCloudinary } from '../utils/cloudinary';
+import {
+    RECOVERY_KEYS,
+    MAX_SYNC_OP_ATTEMPTS,
+    isDefinitiveAuthError,
+    classifyErrorCode,
+    isValidSyncQueueOp,
+    appendQuarantineEntry,
+    runOneTimeOtaStateMigration,
+    resetAllLocalAppState
+} from '../utils/localStateRecovery';
 
 const firebaseConfig = {
     apiKey: "AIzaSyBbTTYAroluZ3UYMPgnoxLYn1aqPFq9Wik",
@@ -160,9 +170,11 @@ const firebaseApp = initializeApp(firebaseConfig);
 const database = getDatabase(firebaseApp);
 const auth = getAuth(firebaseApp);
 
-const APP_CACHE_KEY = 'waroenk_app_cache_v1';
-const SYNC_QUEUE_KEY = 'waroenk_sync_queue_v1';
+const APP_CACHE_KEY = RECOVERY_KEYS.APP_CACHE;
+const APP_CACHE_BACKUP_KEY = RECOVERY_KEYS.APP_CACHE_BACKUP;
+const SYNC_QUEUE_KEY = RECOVERY_KEYS.SYNC_QUEUE;
 const CACHE_STALE_MS = 5 * 60 * 1000; // Cache > 5 menit dianggap basi bila belum tersinkron ulang
+const AUTH_TIMEOUT_MS = 10000;
 const FIREBASE_TIMEOUT_MS = 15000;
 const WRITE_TIMEOUT_MS = 8000;
 const USERS_CHECK_TIMEOUT_MS = 6000;
@@ -231,6 +243,13 @@ const createEmptyAppData = () => ({
     pengaturan: {}
 });
 
+const backupMismatchedCacheRaw = (raw) => {
+    if (!raw || typeof localStorage === 'undefined') return;
+    try {
+        localStorage.setItem(APP_CACHE_BACKUP_KEY, raw);
+    } catch (_) {}
+};
+
 const parseValidatedLocalCache = (expectedUid = '') => {
     if (typeof localStorage === 'undefined') return null;
     try {
@@ -239,7 +258,8 @@ const parseValidatedLocalCache = (expectedUid = '') => {
         const parsed = JSON.parse(raw);
         if (!parsed || !parsed.data || typeof parsed.data !== 'object') return null;
         if (expectedUid && parsed.uid && String(parsed.uid) !== String(expectedUid)) {
-            localStorage.removeItem(APP_CACHE_KEY);
+            // Lindungi cache yang ada sebagai cadangan saat UID berbeda; jangan hapus diam-diam
+            backupMismatchedCacheRaw(raw);
             return null;
         }
         const cached = parsed.data;
@@ -270,6 +290,8 @@ const parseValidatedLocalCache = (expectedUid = '') => {
 
 const readBootCacheSnapshot = () => {
     const t0 = typeof performance !== 'undefined' ? performance.now() : Date.now();
+    // Jalankan migrasi & pembersihan state lokal peninggalan OTA lama sekali sebelum membaca cache/sesi
+    runOneTimeOtaStateMigration();
     const userHint = readBootCachedUserHint();
     const fallback = {
         appData: createEmptyAppData(),
@@ -306,7 +328,10 @@ const loadStoredSyncQueue = () => {
         const raw = localStorage.getItem(SYNC_QUEUE_KEY);
         if (!raw) return [];
         const parsed = JSON.parse(raw);
-        return Array.isArray(parsed) ? parsed : [];
+        if (!Array.isArray(parsed)) return [];
+        return parsed.filter(
+            (op) => isValidSyncQueueOp(op) && (Number(op.attempts) || 0) < MAX_SYNC_OP_ATTEMPTS
+        );
     } catch (e) {
         return [];
     }
@@ -339,11 +364,13 @@ export const useAppStore = defineStore('appData', {
     periodCoverageNotice: '',
     produksiLimit: DEFAULT_PRODUKSI_LIMIT,
     dataError: '',
+    dataErrorCode: '',
     currentUser: boot.currentUser, // Optimistic cache tampilan UI hanya sampai Firebase Auth terverifikasi
     firebaseUser: null,
     authReady: false,
     authVerifiedOnce: false,
     authError: '',
+    lastAuthTimedOut: false,
     isMigratingAuth: false,
     syncQueue: loadStoredSyncQueue(),
     isFlushingSyncQueue: false,
@@ -616,21 +643,34 @@ export const useAppStore = defineStore('appData', {
         this.hasLoadedAnyData = false;
         this.hasFreshSync = false;
         this.hasMoreProduksi = false;
+        this.dataErrorCode = '';
         this.produksiLimit = DEFAULT_PRODUKSI_LIMIT;
-        this.appData = {
-            produksi: [],
-            pelanggan: [],
-            waktu: [],
-            kiloan: [],
-            satuan: [],
-            pewangi: [],
-            member: [],
-            users: [],
-            pengaturan: {}
-        };
+        this.appData = createEmptyAppData();
         if (typeof localStorage !== 'undefined') {
             localStorage.removeItem(APP_CACHE_KEY);
         }
+    },
+    async resetLocalDataAndReload({ reload = true } = {}) {
+        if (activeUsersWatcherUnsubscribe) {
+            activeUsersWatcherUnsubscribe();
+            activeUsersWatcherUnsubscribe = null;
+        }
+        this.cleanupRealtimeDataListeners();
+        this.clearSyncQueueRetryTimer();
+        this.syncQueue = [];
+        this.lastSyncQueueError = '';
+        this.dataError = '';
+        this.dataErrorCode = '';
+        this.authError = '';
+        this.currentUser = null;
+        this.firebaseUser = null;
+        this.authVerifiedOnce = false;
+        this.hasLoadedAnyData = false;
+        this.isUsingCache = false;
+        this.isDataStale = false;
+        this.hasFreshSync = false;
+        this.appData = createEmptyAppData();
+        await resetAllLocalAppState({ reload });
     },
     cleanupMasterListeners() {
         if (appDataListenerUnsubscribe) {
@@ -999,6 +1039,7 @@ export const useAppStore = defineStore('appData', {
         const runSync = async () => {
             this.isSyncing = true;
             this.dataError = '';
+            this.dataErrorCode = '';
             try {
                 // Tahap 1: Muat data kecil (pengaturan, users, & master layanan/pelanggan) lebih dulu
                 await this.attachMasterListenersAndWait();
@@ -1013,6 +1054,7 @@ export const useAppStore = defineStore('appData', {
                 this.isDataStale = false;
                 this.isOffline = false;
                 this.dataError = '';
+                this.dataErrorCode = '';
                 this.saveLocalCache();
                 if ((this.syncQueue || []).length > 0) {
                     this.flushSyncQueue();
@@ -1020,6 +1062,7 @@ export const useAppStore = defineStore('appData', {
             } catch (error) {
                 console.error('Gagal memuat data dari Firebase RTDB:', error);
                 this.dataError = this.formatFirebaseDataError(error);
+                this.dataErrorCode = classifyErrorCode(error, { context: 'sync', isOffline: this.isOffline });
                 this.hasFreshSync = false;
                 if (this.hasLoadedAnyData) {
                     // Tetap tampilkan data cache / Tahap 1 dengan indikator belum terbaru
@@ -1058,10 +1101,20 @@ export const useAppStore = defineStore('appData', {
         try {
             const fbUser = await this.waitForAuthReady();
             if (!fbUser) {
-                // Belum login / sesi tidak valid: hentikan loading dan bersihkan sesi lokal tanpa membaca RTDB
+                // Belum login / sesi tidak bisa diverifikasi: bersihkan listener tanpa menghapus cache lokal
                 this.cleanupRealtimeDataListeners();
-                this.clearLocalCache();
-                this.dataError = '';
+                if (this.lastAuthTimedOut) {
+                    this.dataErrorCode = 'AUTH_TIMEOUT';
+                    if (this.hasLoadedAnyData) {
+                        this.isDataStale = true;
+                        this.dataError = '';
+                    } else {
+                        this.dataError = 'Verifikasi sesi login habis waktu (timeout 10 detik). Periksa koneksi atau muat ulang data lokal.';
+                    }
+                } else {
+                    this.dataError = '';
+                    this.dataErrorCode = '';
+                }
                 return;
             }
 
@@ -1070,8 +1123,10 @@ export const useAppStore = defineStore('appData', {
                 if (this.hasLoadedAnyData) {
                     this.isDataStale = true;
                     this.dataError = '';
+                    this.dataErrorCode = '';
                 } else {
                     this.dataError = 'Tidak ada koneksi internet dan belum ada data lokal tersimpan.';
+                    this.dataErrorCode = 'OFFLINE';
                 }
                 return;
             }
@@ -1086,6 +1141,7 @@ export const useAppStore = defineStore('appData', {
         } catch (err) {
             console.error('Terjadi kesalahan saat menyiapkan data awal:', err);
             this.dataError = this.formatFirebaseDataError(err);
+            this.dataErrorCode = classifyErrorCode(err, { context: 'sync', isOffline: this.isOffline });
             if (this.hasLoadedAnyData) {
                 this.isDataStale = true;
             }
@@ -1273,6 +1329,7 @@ export const useAppStore = defineStore('appData', {
             this.isOffline = true;
             this.isDataStale = true;
             this.dataError = 'Sedang offline. Hubungkan ke internet untuk memuat transaksi lebih lama.';
+            this.dataErrorCode = 'OFFLINE';
             return;
         }
 
@@ -1280,6 +1337,7 @@ export const useAppStore = defineStore('appData', {
         const nextLimit = prevLimit + PRODUKSI_STEP_SIZE;
         this.isLoadingMoreProduksi = true;
         this.dataError = '';
+        this.dataErrorCode = '';
         try {
             const hasActiveCursor = Boolean(
                 (produksiCursor.mainHasMore && produksiCursor.mainOldestKey) ||
@@ -1315,6 +1373,7 @@ export const useAppStore = defineStore('appData', {
             console.warn('Gagal memuat transaksi tambahan:', err);
             this.isDataStale = true;
             this.dataError = this.formatFirebaseDataError(err, 'Gagal memuat transaksi lebih lama.');
+            this.dataErrorCode = classifyErrorCode(err, { context: 'sync', isOffline: this.isOffline });
             if (!produksiCursor.mainOldestKey && !produksiCursor.legacyOldestKey) {
                 try {
                     await this.attachProduksiListenerAndWait(prevLimit);
@@ -1374,6 +1433,7 @@ export const useAppStore = defineStore('appData', {
                 // dan hanya perbarui state/cache jika ada perubahan (tidak mengunduh ulang seluruh riwayat 700+ data)
                 this.isSyncing = true;
                 this.dataError = '';
+                this.dataErrorCode = '';
 
                 const verifyLimit = DEFAULT_PRODUKSI_LIMIT;
                 const [pengSnap, mainSnap, legacySnap, prosesSnap] = await this.withTimeout(
@@ -1430,6 +1490,7 @@ export const useAppStore = defineStore('appData', {
                 console.warn('Refresh data gagal:', err);
                 this.isDataStale = true;
                 this.dataError = this.formatFirebaseDataError(err, 'Gagal memverifikasi pembaruan ke server.');
+                this.dataErrorCode = classifyErrorCode(err, { context: 'sync', isOffline: this.isOffline });
             } finally {
                 this.isSyncing = false;
                 this.isLoading = false;
@@ -1500,7 +1561,8 @@ export const useAppStore = defineStore('appData', {
         if (pending.length === 0) return;
 
         pending.forEach((op) => {
-            if (!op || (activeUid && op.uid && op.uid !== activeUid)) return;
+            if (!isValidSyncQueueOp(op) || (activeUid && op.uid && op.uid !== activeUid)) return;
+            if ((Number(op.attempts) || 0) >= MAX_SYNC_OP_ATTEMPTS) return;
             if (op.type === 'settings' && op.payload) {
                 this.appData.pengaturan = { ...op.payload };
                 return;
@@ -1729,7 +1791,13 @@ export const useAppStore = defineStore('appData', {
             let i = 0;
             while (i < (this.syncQueue || []).length) {
                 const op = this.syncQueue[i];
-                if (!op) {
+                if (!isValidSyncQueueOp(op)) {
+                    this.syncQueue.splice(i, 1);
+                    this.persistSyncQueue();
+                    continue;
+                }
+                if ((Number(op.attempts) || 0) >= MAX_SYNC_OP_ATTEMPTS) {
+                    appendQuarantineEntry(op, op.lastError || 'Melebihi batas 3x percobaan sinkronisasi.');
                     this.syncQueue.splice(i, 1);
                     this.persistSyncQueue();
                     continue;
@@ -1825,8 +1893,15 @@ export const useAppStore = defineStore('appData', {
                         );
                     }
                 } catch (err) {
-                    op.attempts = (op.attempts || 0) + 1;
+                    op.attempts = (Number(op.attempts) || 0) + 1;
                     op.lastError = this.formatFirebaseDataError(err, err?.message || 'Gagal menyinkronkan ke server.');
+                    if (op.attempts >= MAX_SYNC_OP_ATTEMPTS) {
+                        appendQuarantineEntry(op, op.lastError);
+                        this.syncQueue.splice(i, 1);
+                        this.persistSyncQueue();
+                        console.warn('[SyncQueue] Op dikarantina setelah 3x gagal:', op.type, op.key, op.recordId, op.lastError);
+                        continue;
+                    }
                     this.persistSyncQueue();
                     this.lastSyncQueueError = op.lastError;
                     maxRetryAttempt = Math.max(maxRetryAttempt, op.attempts + 1);
@@ -2448,10 +2523,12 @@ export const useAppStore = defineStore('appData', {
             activeUsersWatcherUnsubscribe = null;
         }
         this.cleanupRealtimeDataListeners();
-        this.clearLocalCache();
+        // Cache lokal dilindungi: jangan hapus cache saat sesi dibersihkan otomatis
         this.currentUser = null;
         this.authVerifiedOnce = false;
-        localStorage.removeItem('zettbotUserAuth');
+        if (typeof localStorage !== 'undefined') {
+            localStorage.removeItem(RECOVERY_KEYS.USER_AUTH);
+        }
         if (message) {
             this.authError = message;
         }
@@ -2463,17 +2540,28 @@ export const useAppStore = defineStore('appData', {
                 const fbUser = await this.waitForAuthReady();
                 const currentRoute = routerInstance?.currentRoute?.value;
                 if (!fbUser) {
-                    this.clearCurrentUserSession();
+                    this.clearCurrentUserSession(
+                        this.lastAuthTimedOut
+                            ? 'Verifikasi sesi timeout. Periksa koneksi atau masuk kembali.'
+                            : ''
+                    );
                     if (currentRoute && currentRoute.path.startsWith('/admin')) {
                         routerInstance.replace('/');
                     }
                     return null;
                 }
 
-                // Pastikan cache yang sedang tampil memang milik UID yang terautentikasi di Firebase Auth
+                // Pastikan cache yang sedang tampil memang milik UID yang terautentikasi di Firebase Auth;
+                // bila UID berbeda, simpan snapshot lama sebagai cadangan tanpa menghapusnya otomatis
                 const cachedUser = readBootCachedUserHint();
                 if (cachedUser && cachedUser.UID && cachedUser.UID !== fbUser.uid) {
-                    this.clearLocalCache();
+                    if (typeof localStorage !== 'undefined') {
+                        backupMismatchedCacheRaw(localStorage.getItem(APP_CACHE_KEY));
+                    }
+                    this.appData = createEmptyAppData();
+                    this.hasLoadedAnyData = false;
+                    this.isUsingCache = false;
+                    this.hasFreshSync = false;
                 }
 
                 const profile = await this.resolveAuthenticatedUser(fbUser, true);
@@ -2504,40 +2592,105 @@ export const useAppStore = defineStore('appData', {
     },
     initAuthListener() {
         if (authStateUnsubscribe) return;
-        authStateUnsubscribe = onAuthStateChanged(auth, (fbUser) => {
-            this.authReady = true;
-            this.firebaseUser = fbUser || null;
-            if (!fbUser && !this.isMigratingAuth) {
-                this.clearCurrentUserSession();
-            } else if (fbUser && !this.isMigratingAuth) {
-                this.startActiveUserWatcher(fbUser.uid);
-            }
-        });
-    },
-    waitForAuthReady() {
-        this.initAuthListener();
-        const checkAndReturn = async (fbUser) => {
-            if (!fbUser) return null;
-            try {
-                await fbUser.getIdToken();
-                return fbUser;
-            } catch (e) {
-                await this.logoutUser('Sesi login tidak valid atau telah kedaluwarsa.');
-                return null;
-            }
-        };
-
-        if (this.authReady) {
-            return checkAndReturn(auth.currentUser);
-        }
-
-        return new Promise((resolve) => {
-            const unsub = onAuthStateChanged(auth, async (fbUser) => {
-                unsub();
+        authStateUnsubscribe = onAuthStateChanged(
+            auth,
+            (fbUser) => {
                 this.authReady = true;
                 this.firebaseUser = fbUser || null;
-                resolve(await checkAndReturn(fbUser));
-            });
+                if (!fbUser && !this.isMigratingAuth) {
+                    this.clearCurrentUserSession();
+                } else if (fbUser && !this.isMigratingAuth) {
+                    this.startActiveUserWatcher(fbUser.uid);
+                }
+            },
+            (authErr) => {
+                this.authReady = true;
+                this.dataErrorCode = classifyErrorCode(authErr, { context: 'auth', isOffline: this.isOffline });
+            }
+        );
+    },
+    async _verifyFirebaseUserToken(fbUser, timeoutMs = AUTH_TIMEOUT_MS) {
+        if (!fbUser) return null;
+        const effectiveMs = Math.min(Math.max(1, Number(timeoutMs) || AUTH_TIMEOUT_MS), AUTH_TIMEOUT_MS);
+        try {
+            await this.withTimeout(
+                fbUser.getIdToken(),
+                effectiveMs,
+                'Verifikasi token login habis waktu (timeout).'
+            );
+            this.firebaseUser = fbUser;
+            return fbUser;
+        } catch (e) {
+            if (isDefinitiveAuthError(e)) {
+                await this.logoutUser('Sesi login tidak valid atau telah kedaluwarsa.', { preserveCache: true });
+                return null;
+            }
+            const errCode = classifyErrorCode(e, { context: 'auth', isOffline: this.isOffline });
+            if (errCode === 'OFFLINE') {
+                this.isOffline = true;
+            }
+            this.isDataStale = true;
+            this.dataErrorCode = errCode;
+            this.firebaseUser = fbUser;
+            return fbUser;
+        }
+    },
+    waitForAuthReady(timeoutMs = AUTH_TIMEOUT_MS) {
+        this.initAuthListener();
+        this.lastAuthTimedOut = false;
+
+        if (this.authReady) {
+            return this._verifyFirebaseUserToken(auth.currentUser || this.firebaseUser, timeoutMs);
+        }
+
+        const effectiveTimeoutMs = Math.max(1, Number(timeoutMs) || AUTH_TIMEOUT_MS);
+        return new Promise((resolve) => {
+            let settled = false;
+            let unsub = null;
+            let timer = null;
+
+            const finish = async (fbUser, timedOut = false) => {
+                if (settled) return;
+                settled = true;
+                if (timer) clearTimeout(timer);
+                if (typeof unsub === 'function') {
+                    try { unsub(); } catch (_) {}
+                }
+                if (timedOut) {
+                    this.lastAuthTimedOut = true;
+                    this.dataErrorCode = 'AUTH_TIMEOUT';
+                    const fallbackUser = auth.currentUser || this.firebaseUser || null;
+                    if (!fallbackUser) {
+                        this.authError = 'Verifikasi sesi timeout. Periksa koneksi atau masuk kembali.';
+                        resolve(null);
+                        return;
+                    }
+                    resolve(await this._verifyFirebaseUserToken(fallbackUser, timeoutMs));
+                    return;
+                }
+                this.authReady = true;
+                this.firebaseUser = fbUser || null;
+                resolve(await this._verifyFirebaseUserToken(fbUser, timeoutMs));
+            };
+
+            timer = setTimeout(() => {
+                void finish(null, true);
+            }, effectiveTimeoutMs);
+
+            unsub = onAuthStateChanged(
+                auth,
+                (fbUser) => {
+                    void finish(fbUser, false);
+                },
+                (authErr) => {
+                    this.dataErrorCode = classifyErrorCode(authErr, { context: 'auth', isOffline: this.isOffline });
+                    void finish(auth.currentUser || null, false);
+                }
+            );
+
+            if (settled && typeof unsub === 'function') {
+                try { unsub(); } catch (_) {}
+            }
         });
     },
     async fetchUsersRawFromDb() {
@@ -2563,10 +2716,8 @@ export const useAppStore = defineStore('appData', {
             return null;
         }
 
-        try {
-            await fbUser.getIdToken();
-        } catch (e) {
-            await this.logoutUser('Token login tidak valid. Silakan masuk kembali.');
+        const verifiedUser = await this._verifyFirebaseUserToken(fbUser);
+        if (!verifiedUser) {
             return null;
         }
 
@@ -2589,7 +2740,7 @@ export const useAppStore = defineStore('appData', {
 
         const role = this.normalizeUserRole(matchedRecord?.Role);
         if (!matchedRecord || !this.isUserActive(matchedRecord) || !role) {
-            await this.logoutUser('Akses ditolak: akun tidak ditemukan, dinonaktifkan, atau role tidak valid.');
+            await this.logoutUser('Akses ditolak: akun tidak ditemukan, dinonaktifkan, atau role tidak valid.', { preserveCache: true });
             return null;
         }
 
@@ -2618,7 +2769,7 @@ export const useAppStore = defineStore('appData', {
 
             const role = this.normalizeUserRole(matchedRecord?.Role);
             if (!matchedRecord || !this.isUserActive(matchedRecord) || !role) {
-                await this.logoutUser('Sesi Anda dihentikan karena akun telah dihapus atau dinonaktifkan oleh Admin.');
+                await this.logoutUser('Sesi Anda dihentikan karena akun telah dihapus atau dinonaktifkan oleh Admin.', { preserveCache: true });
                 try {
                     const routerModule = await import('../router');
                     routerModule.default.replace({ name: 'login' });
@@ -2791,19 +2942,19 @@ export const useAppStore = defineStore('appData', {
                 || entries.find(e => !e.data?.UID && String(e.data?.Username || '').trim().toLowerCase() === cleanUsername.toLowerCase());
 
             if (!matchedEntry) {
-                await this.logoutUser('Akun tidak ditemukan di database pengguna.');
+                await this.logoutUser('Akun tidak ditemukan di database pengguna.', { preserveCache: true });
                 throw new Error('Akun tidak ditemukan di database pengguna.');
             }
 
             const userRecord = matchedEntry.data;
             if (!this.isUserActive(userRecord)) {
-                await this.logoutUser('Akun Anda sedang dinonaktifkan. Hubungi Admin.');
+                await this.logoutUser('Akun Anda sedang dinonaktifkan. Hubungi Admin.', { preserveCache: true });
                 throw new Error('Akun Anda sedang dinonaktifkan. Hubungi Admin.');
             }
 
             const role = this.normalizeUserRole(userRecord.Role);
             if (!role) {
-                await this.logoutUser('Role akun belum diatur atau tidak valid.');
+                await this.logoutUser('Role akun belum diatur atau tidak valid.', { preserveCache: true });
                 throw new Error('Role akun belum diatur atau tidak valid. Hubungi Admin.');
             }
 
@@ -2831,7 +2982,7 @@ export const useAppStore = defineStore('appData', {
             this.isMigratingAuth = false;
         }
     },
-    async logoutUser(reason = '') {
+    async logoutUser(reason = '', { preserveCache = false } = {}) {
         if (activeUsersWatcherUnsubscribe) {
             activeUsersWatcherUnsubscribe();
             activeUsersWatcherUnsubscribe = null;
@@ -2844,6 +2995,10 @@ export const useAppStore = defineStore('appData', {
         }
         this.firebaseUser = null;
         this.clearCurrentUserSession(reason);
+        // clearLocalCache() HANYA dipanggil saat user logout secara eksplisit dari tombol Keluar
+        if (!preserveCache) {
+            this.clearLocalCache();
+        }
     },
     async createFirebaseAuthUser(username, password) {
         const internalAuthEmail = this.usernameToSyntheticEmail(username);

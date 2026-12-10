@@ -10,6 +10,7 @@ const store = useAppStore();
 const router = useRouter();
 const pillDismissed = ref(false);
 const showExitConfirmModal = ref(false);
+const isResettingLocalData = ref(false);
 
 const confirmExitApp = () => {
   showExitConfirmModal.value = false;
@@ -83,6 +84,16 @@ const retryBackgroundSync = () => {
 const handleFallbackLogout = async () => {
   await store.logoutUser('');
   router.replace('/');
+};
+
+const handleResetLocalData = async () => {
+  if (isResettingLocalData.value) return;
+  isResettingLocalData.value = true;
+  try {
+    await store.resetLocalDataAndReload();
+  } finally {
+    isResettingLocalData.value = false;
+  }
 };
 
 onMounted(async () => {
@@ -177,12 +188,26 @@ onMounted(async () => {
         <i class="ph-bold ph-warning-circle text-3xl text-danger-600"></i>
       </div>
       <h2 class="text-base font-extrabold text-ink mb-2">Gagal Memuat Data</h2>
-      <p class="text-xs text-muted max-w-xs leading-relaxed mb-6">{{ store.dataError }}</p>
-      <div class="flex items-center gap-3">
-        <button @click="retryInitialLoad" class="min-h-[44px] px-5 py-2.5 bg-brand-700 hover:bg-brand-800 text-white text-xs font-bold rounded-xl shadow-xs active:scale-[0.98] transition-[background-color,transform] duration-150 ease-smooth">
+      <p class="text-xs text-muted max-w-xs leading-relaxed mb-3">{{ store.dataError }}</p>
+      <p
+        id="data-error-code"
+        class="text-[0.6875rem] font-mono font-bold text-danger-700 bg-danger-50 border border-danger-200 px-2.5 py-1 rounded-lg mb-6"
+      >
+        Kode: {{ store.dataErrorCode || 'UNKNOWN' }}
+      </p>
+      <div class="flex flex-wrap items-center justify-center gap-3 max-w-md">
+        <button @click="retryInitialLoad" :disabled="isResettingLocalData" class="min-h-[44px] px-5 py-2.5 bg-brand-700 hover:bg-brand-800 text-white text-xs font-bold rounded-xl shadow-xs active:scale-[0.98] transition-[background-color,transform] duration-150 ease-smooth disabled:opacity-60">
           <i class="ph-bold ph-arrows-clockwise mr-1.5"></i>Coba Lagi
         </button>
-        <button v-if="store.firebaseUser" @click="handleFallbackLogout" class="min-h-[44px] px-4 py-2.5 bg-surface-muted hover:bg-line text-ink-body text-xs font-bold rounded-xl active:scale-[0.98] transition-[background-color,transform] duration-150 ease-smooth">
+        <button
+          id="btn-reset-local-data"
+          @click="handleResetLocalData"
+          :disabled="isResettingLocalData"
+          class="min-h-[44px] px-4 py-2.5 bg-danger-50 hover:bg-danger-100 border border-danger-200 text-danger-700 text-xs font-bold rounded-xl shadow-xs active:scale-[0.98] transition-[background-color,transform] duration-150 ease-smooth disabled:opacity-60"
+        >
+          <i class="ph-bold ph-trash mr-1.5"></i>{{ isResettingLocalData ? 'Membersihkan...' : 'Hapus Data Lokal & Muat Ulang' }}
+        </button>
+        <button v-if="store.firebaseUser" @click="handleFallbackLogout" :disabled="isResettingLocalData" class="min-h-[44px] px-4 py-2.5 bg-surface-muted hover:bg-line text-ink-body text-xs font-bold rounded-xl active:scale-[0.98] transition-[background-color,transform] duration-150 ease-smooth disabled:opacity-60">
           Keluar Akun
         </button>
       </div>
