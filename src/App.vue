@@ -175,27 +175,27 @@ onMounted(async () => {
 </script>
 
 <template>
-  <div id="app-root" class="w-full flex overflow-hidden text-slate-800 font-sans antialiased bg-slate-50">
+  <div id="app-root" class="w-full flex overflow-hidden text-ink font-sans antialiased bg-surface-subtle">
     <!-- GLOBAL LOADING -->
-    <div v-if="store.isLoading" id="loading" class="fixed inset-0 bg-white/95 backdrop-blur-sm z-[110] flex flex-col items-center justify-center transition-opacity duration-300">
-      <div id="loading-icon-box" class="w-16 h-16 bg-slate-800 rounded-2xl flex items-center justify-center mb-6 shadow-xl shadow-slate-900/20 animate-bounce overflow-hidden">
+    <div v-if="store.isLoading" id="loading" class="fixed inset-0 bg-surface-subtle z-[110] flex flex-col items-center justify-center transition-opacity duration-200">
+      <div id="loading-icon-box" class="w-16 h-16 bg-ink rounded-2xl flex items-center justify-center mb-6 shadow-sm animate-bounce overflow-hidden">
         <i class="ph-bold ph-washing-machine text-3xl text-white"></i>
       </div>
-      <p class="text-slate-500 font-bold tracking-widest uppercase text-[0.625rem] text-center px-6">Menyiapkan Workspace...</p>
+      <p class="text-muted font-bold tracking-widest uppercase text-[0.6875rem] text-center px-6">Menyiapkan Workspace...</p>
     </div>
 
     <!-- BLOCKING DATA ERROR (TIMEOUT / OFFLINE TANPA CACHE) -->
-    <div v-else-if="store.dataError && !store.hasLoadedAnyData" id="data-error-overlay" class="fixed inset-0 bg-white/95 backdrop-blur-sm z-[110] flex flex-col items-center justify-center p-6 text-center">
-      <div class="w-16 h-16 bg-rose-50 border border-rose-200 rounded-2xl flex items-center justify-center mb-5 shadow-sm">
-        <i class="ph-bold ph-warning-circle text-3xl text-rose-500"></i>
+    <div v-else-if="store.dataError && !store.hasLoadedAnyData" id="data-error-overlay" class="fixed inset-0 bg-surface-subtle z-[110] flex flex-col items-center justify-center p-6 text-center">
+      <div class="w-16 h-16 bg-danger-50 border border-danger-200 rounded-2xl flex items-center justify-center mb-5 shadow-xs">
+        <i class="ph-bold ph-warning-circle text-3xl text-danger-600"></i>
       </div>
-      <h2 class="text-base font-extrabold text-slate-800 mb-2">Gagal Memuat Data</h2>
-      <p class="text-xs text-slate-500 max-w-xs leading-relaxed mb-6">{{ store.dataError }}</p>
+      <h2 class="text-base font-extrabold text-ink mb-2">Gagal Memuat Data</h2>
+      <p class="text-xs text-muted max-w-xs leading-relaxed mb-6">{{ store.dataError }}</p>
       <div class="flex items-center gap-3">
-        <button @click="retryInitialLoad" class="px-5 py-2.5 bg-teal-600 hover:bg-teal-700 text-white text-xs font-bold rounded-xl shadow-sm active:scale-95 transition">
+        <button @click="retryInitialLoad" class="min-h-[44px] px-5 py-2.5 bg-brand-700 hover:bg-brand-800 text-white text-xs font-bold rounded-xl shadow-xs active:scale-[0.98] transition-[background-color,transform] duration-150 ease-smooth">
           <i class="ph-bold ph-arrows-clockwise mr-1.5"></i>Coba Lagi
         </button>
-        <button v-if="store.firebaseUser" @click="handleFallbackLogout" class="px-4 py-2.5 bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold rounded-xl active:scale-95 transition">
+        <button v-if="store.firebaseUser" @click="handleFallbackLogout" class="min-h-[44px] px-4 py-2.5 bg-surface-muted hover:bg-line text-ink-body text-xs font-bold rounded-xl active:scale-[0.98] transition-[background-color,transform] duration-150 ease-smooth">
           Keluar Akun
         </button>
       </div>
@@ -204,23 +204,23 @@ onMounted(async () => {
     <!-- INDIKATOR NON-BLOKING CACHE / OFFLINE / SINKRONISASI LATAR -->
     <div
       v-if="!store.isLoading && !(store.dataError && !store.hasLoadedAnyData) && store.firebaseUser && !pillDismissed && (store.isOffline || store.isDataStale || store.isSyncing)"
-      class="fixed bottom-3 left-1/2 -translate-x-1/2 z-[95] flex items-center gap-2 px-3.5 py-2 rounded-full shadow-lg border text-[11px] font-semibold max-w-[92vw] backdrop-blur-md"
-      :class="store.isSyncing ? 'bg-slate-900/90 text-white border-slate-700' : 'bg-amber-50/95 text-amber-900 border-amber-300'"
+      class="fixed bottom-3 left-1/2 -translate-x-1/2 z-[95] flex items-center gap-2 px-3.5 py-2 rounded-full shadow-md border text-[11px] font-semibold max-w-[92vw]"
+      :class="store.isSyncing ? 'bg-ink text-white border-ink-secondary' : 'bg-warning-50 text-warning-800 border-warning-200'"
     >
-      <i v-if="store.isSyncing" class="ph-bold ph-arrows-clockwise animate-spin text-teal-400 shrink-0"></i>
-      <i v-else class="ph-bold ph-wifi-slash text-amber-600 shrink-0"></i>
+      <i v-if="store.isSyncing" class="ph-bold ph-arrows-clockwise animate-spin text-brand-400 shrink-0"></i>
+      <i v-else class="ph-bold ph-wifi-slash text-warning-700 shrink-0"></i>
       <span class="truncate">{{ staleStatusText }}</span>
       <button
         v-if="!store.isSyncing"
         @click="retryBackgroundSync"
-        class="ml-1 px-2 py-0.5 rounded-full bg-amber-600 hover:bg-amber-700 text-white font-bold text-[10px] shrink-0 active:scale-95 transition"
+        class="ml-1 px-2.5 py-1 rounded-full bg-warning-700 hover:bg-warning-800 text-white font-bold text-[10px] shrink-0 active:scale-[0.98] transition-[background-color,transform] duration-150"
       >
         Coba Lagi
       </button>
       <button
         v-if="!store.isSyncing"
         @click="pillDismissed = true"
-        class="p-0.5 text-amber-700 hover:text-amber-900 shrink-0"
+        class="w-7 h-7 flex items-center justify-center rounded-full text-warning-800 hover:bg-warning-100 shrink-0 transition-colors duration-150"
         title="Tutup"
       >
         <i class="ph-bold ph-x text-xs"></i>
@@ -228,32 +228,38 @@ onMounted(async () => {
     </div>
 
     <!-- KONFIRMASI KELUAR APLIKASI (TOMBOL BACK DI HALAMAN UTAMA) -->
-    <div v-if="showExitConfirmModal" id="exit-confirm-overlay" class="fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-[120] flex items-center justify-center p-5">
-      <div class="bg-white rounded-3xl shadow-2xl max-w-xs w-full p-6 text-center border border-slate-100">
-        <div class="w-12 h-12 mx-auto mb-3 rounded-2xl bg-rose-50 text-rose-600 flex items-center justify-center">
-          <i class="ph-bold ph-sign-out text-2xl"></i>
-        </div>
-        <h3 class="text-base font-black text-slate-800 mb-1">Keluar Aplikasi?</h3>
-        <p class="text-xs text-slate-500 mb-5">Apakah Anda yakin ingin menutup aplikasi Waroenk Laundry?</p>
-        <div class="flex gap-2.5">
-          <button type="button" @click="showExitConfirmModal = false" class="flex-1 py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold active:scale-95 transition">
-            Batal
-          </button>
-          <button type="button" @click="confirmExitApp" class="flex-1 py-2.5 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold shadow-sm active:scale-95 transition">
-            Keluar
-          </button>
+    <Transition name="modal-fade">
+      <div v-if="showExitConfirmModal" id="exit-confirm-overlay" class="fixed inset-0 bg-ink/60 z-[120] flex items-center justify-center p-5">
+        <div class="bg-surface rounded-2xl shadow-md max-w-xs w-full p-6 text-center border border-line modal-panel">
+          <div class="w-12 h-12 mx-auto mb-3 rounded-2xl bg-danger-50 text-danger-700 flex items-center justify-center">
+            <i class="ph-bold ph-sign-out text-2xl"></i>
+          </div>
+          <h3 class="text-base font-black text-ink mb-1">Keluar Aplikasi?</h3>
+          <p class="text-xs text-muted mb-5">Apakah Anda yakin ingin menutup aplikasi Waroenk Laundry?</p>
+          <div class="flex gap-2.5">
+            <button type="button" @click="showExitConfirmModal = false" class="flex-1 min-h-[44px] py-2.5 rounded-xl bg-surface-muted hover:bg-line text-ink-body text-xs font-bold active:scale-[0.98] transition-[background-color,transform] duration-150">
+              Batal
+            </button>
+            <button type="button" @click="confirmExitApp" class="flex-1 min-h-[44px] py-2.5 rounded-xl bg-danger-600 hover:bg-danger-700 text-white text-xs font-bold shadow-xs active:scale-[0.98] transition-[background-color,transform] duration-150">
+              Keluar
+            </button>
+          </div>
         </div>
       </div>
-    </div>
+    </Transition>
 
-    <!-- GLOBAL TOAST (placeholder, you can implement a useToast store later) -->
-    <div id="toast" style="z-index: 99999;" class="fixed top-5 right-5 transform translate-x-[150%] transition-transform duration-300 flex items-center bg-slate-900 shadow-2xl rounded-2xl p-4 max-w-sm">
-      <i class="ph-fill ph-check-circle text-emerald-400 text-2xl mr-3"></i>
+    <!-- GLOBAL TOAST -->
+    <div id="toast" style="z-index: 99999;" class="fixed top-5 right-5 transform translate-x-[150%] transition-transform duration-150 ease-smooth flex items-center bg-ink border border-ink-secondary shadow-md rounded-2xl p-4 max-w-sm">
+      <i class="ph-fill ph-check-circle text-success-500 text-2xl mr-3"></i>
       <span class="font-semibold text-white text-sm">Berhasil!</span>
     </div>
 
     <!-- ROUTER VIEW -->
-    <router-view />
+    <router-view v-slot="{ Component, route }">
+      <Transition name="page-fade" mode="out-in">
+        <component :is="Component" :key="route.matched[0]?.path || route.path" />
+      </Transition>
+    </router-view>
   </div>
 </template>
 

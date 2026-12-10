@@ -273,63 +273,63 @@ const startScan = async () => {
 </script>
 
 <template>
-    <div class="flex-1 flex flex-col h-full w-full overflow-hidden relative bg-slate-50">
+    <div class="flex-1 flex flex-col h-full w-full overflow-hidden relative bg-surface-subtle">
         <!-- Header POS -->
-        <div class="px-4 py-3 bg-white border-b border-slate-100 flex justify-center items-center z-20 shrink-0 shadow-sm w-full">
-            <div class="w-full max-w-3xl flex items-center justify-between">
-                <div class="flex items-center gap-2">
-                    <div class="w-8 h-8 bg-slate-900 rounded-lg flex items-center justify-center shadow-md shadow-slate-900/10 overflow-hidden shrink-0"><i class="ph-bold ph-washing-machine text-white"></i></div>
-                    <h1 class="font-black text-slate-800 tracking-tight text-lg truncate">Waroenk Laundry POS</h1>
+        <div class="px-4 py-3 bg-surface border-b border-line flex justify-center items-center z-20 shrink-0 shadow-xs w-full">
+            <div class="w-full max-w-3xl flex items-center justify-between gap-2">
+                <div class="flex items-center gap-2.5 min-w-0">
+                    <div class="w-9 h-9 bg-ink rounded-xl flex items-center justify-center overflow-hidden shrink-0"><i class="ph-bold ph-washing-machine text-white text-lg"></i></div>
+                    <h1 class="font-black text-ink tracking-tight text-lg truncate">Waroenk Laundry POS</h1>
                 </div>
-                <div class="flex items-center gap-2">
-                    <button v-if="String(store.currentUser?.Role || '').toUpperCase() === 'ADMIN'" @click="goAdmin" class="w-9 h-9 bg-slate-100 text-slate-600 rounded-xl flex items-center justify-center hover:bg-slate-200 transition-all duration-300 active:scale-95 shadow-sm"><i class="ph-bold ph-squares-four text-lg"></i></button>
-                    <button @click="router.push('/admin/pengaturan')" title="Pengaturan Aplikasi" class="relative w-9 h-9 bg-slate-100 text-slate-600 rounded-xl flex items-center justify-center hover:bg-slate-200 transition-all duration-300 active:scale-95 shadow-sm">
+                <div class="flex items-center gap-2 shrink-0">
+                    <button v-if="String(store.currentUser?.Role || '').toUpperCase() === 'ADMIN'" @click="goAdmin" class="ui-btn-icon bg-surface-muted text-ink-body hover:bg-line"><i class="ph-bold ph-squares-four text-lg"></i></button>
+                    <button @click="router.push('/admin/pengaturan')" title="Pengaturan Aplikasi" class="relative ui-btn-icon bg-surface-muted text-ink-body hover:bg-line">
                         <i class="ph-bold ph-gear text-lg"></i>
-                        <div v-if="store.connectedPrinter" class="absolute -top-1 -right-1 w-3 h-3 bg-emerald-500 border-2 border-slate-100 rounded-full"></div>
+                        <div v-if="store.connectedPrinter" class="absolute -top-1 -right-1 w-3.5 h-3.5 bg-success-500 border-2 border-surface rounded-full"></div>
                     </button>
-                    <button @click="logout" title="Logout" class="w-9 h-9 bg-red-50 text-red-600 rounded-xl flex items-center justify-center hover:bg-red-100 transition-all duration-300 active:scale-95 shadow-sm"><i class="ph-bold ph-power text-lg"></i></button>
+                    <button @click="logout" title="Logout" class="ui-btn-icon bg-danger-50 border border-danger-200 text-danger-700 hover:bg-danger-100"><i class="ph-bold ph-power text-lg"></i></button>
                 </div>
             </div>
         </div>
 
         <!-- Static Filters (Tabs & Search) -->
-        <div class="w-full bg-slate-50 flex flex-col items-center pt-4 px-4 shrink-0 z-10 border-b border-slate-200/50 pb-3">
+        <div class="w-full bg-surface-subtle flex flex-col items-center pt-3.5 px-4 shrink-0 z-10 border-b border-line pb-3">
             <div class="w-full max-w-3xl">
                 <!-- Banner Antrean Sinkronisasi Offline -->
-                <div v-if="store.pendingSyncCount > 0 || store.lastSyncQueueError" class="mb-3 px-3.5 py-2.5 rounded-2xl bg-amber-50 border border-amber-200 text-amber-900 flex flex-wrap items-center justify-between gap-2 text-xs font-bold shadow-xs">
+                <div v-if="store.pendingSyncCount > 0 || store.lastSyncQueueError" class="mb-3 px-3.5 py-2.5 rounded-2xl bg-warning-50 border border-warning-200 text-warning-800 flex flex-wrap items-center justify-between gap-2 text-xs font-bold shadow-xs">
                     <div class="flex items-center gap-2 min-w-0">
-                        <i :class="['ph-bold text-base shrink-0', store.isFlushingSyncQueue ? 'ph-spinner animate-spin text-teal-600' : 'ph-cloud-slash text-amber-600']"></i>
-                        <span class="truncate">
+                        <i :class="['ph-bold text-base shrink-0', store.isFlushingSyncQueue ? 'ph-spinner animate-spin text-brand-700' : 'ph-cloud-slash text-warning-800']"></i>
+                        <span class="truncate num-tabular">
                             <template v-if="store.pendingSyncCount > 0">{{ store.pendingSyncCount }} transaksi belum tersinkron</template>
                             <template v-else>{{ store.lastSyncQueueError }}</template>
                         </span>
                     </div>
-                    <button v-if="store.pendingSyncCount > 0" @click="store.flushSyncQueue(true)" :disabled="store.isFlushingSyncQueue" class="px-3 py-1 rounded-xl bg-amber-600 hover:bg-amber-700 text-white font-bold text-[11px] shrink-0 active:scale-95 transition disabled:opacity-60">
+                    <button v-if="store.pendingSyncCount > 0" @click="store.flushSyncQueue(true)" :disabled="store.isFlushingSyncQueue" class="min-h-[44px] px-3.5 py-2 rounded-xl bg-warning-700 hover:bg-warning-800 text-white font-bold text-xs shrink-0 active:scale-[0.98] transition-[background-color,transform] duration-150 disabled:opacity-60">
                         {{ store.isFlushingSyncQueue ? 'Menyinkronkan...' : 'Sinkronkan sekarang' }}
                     </button>
                 </div>
 
                 <!-- Tabs Filter Pengerjaan -->
-                <div class="flex w-full bg-white rounded-2xl shadow-sm border border-slate-200 overflow-hidden mb-3 p-1.5 gap-1.5 shrink-0">
-                    <button @click="filterStatus = 'Proses'; currentPage = 1" :class="filterStatus === 'Proses' ? 'bg-amber-100 text-amber-700 shadow-sm' : 'text-slate-500 hover:bg-slate-50'" class="flex-1 py-2 rounded-xl text-[0.6875rem] font-black uppercase tracking-wider transition-all">Proses</button>
-                    <button @click="filterStatus = 'Selesai'; currentPage = 1" :class="filterStatus === 'Selesai' ? 'bg-emerald-100 text-emerald-700 shadow-sm' : 'text-slate-500 hover:bg-slate-50'" class="flex-1 py-2 rounded-xl text-[0.6875rem] font-black uppercase tracking-wider transition-all">Selesai</button>
-                    <button @click="filterStatus = 'Diambil'; currentPage = 1" :class="filterStatus === 'Diambil' ? 'bg-blue-100 text-blue-700 shadow-sm' : 'text-slate-500 hover:bg-slate-50'" class="flex-1 py-2 rounded-xl text-[0.6875rem] font-black uppercase tracking-wider transition-all">Diambil</button>
-                    <button @click="filterStatus = 'Batal'; currentPage = 1" :class="filterStatus === 'Batal' ? 'bg-rose-100 text-rose-700 shadow-sm' : 'text-slate-500 hover:bg-slate-50'" class="flex-1 py-2 rounded-xl text-[0.6875rem] font-black uppercase tracking-wider transition-all">Batal</button>
+                <div class="flex w-full bg-surface rounded-2xl shadow-xs border border-line overflow-hidden mb-3 p-1.5 gap-2 shrink-0">
+                    <button @click="filterStatus = 'Proses'; currentPage = 1" :class="filterStatus === 'Proses' ? 'bg-warning-100 text-warning-800' : 'text-muted hover:bg-surface-muted'" class="flex-1 min-h-[44px] py-2 rounded-xl text-[0.6875rem] font-black uppercase tracking-wider transition-[background-color,color,transform] duration-150 active:scale-[0.98]">Proses</button>
+                    <button @click="filterStatus = 'Selesai'; currentPage = 1" :class="filterStatus === 'Selesai' ? 'bg-success-100 text-success-700' : 'text-muted hover:bg-surface-muted'" class="flex-1 min-h-[44px] py-2 rounded-xl text-[0.6875rem] font-black uppercase tracking-wider transition-[background-color,color,transform] duration-150 active:scale-[0.98]">Selesai</button>
+                    <button @click="filterStatus = 'Diambil'; currentPage = 1" :class="filterStatus === 'Diambil' ? 'bg-info-100 text-info-700' : 'text-muted hover:bg-surface-muted'" class="flex-1 min-h-[44px] py-2 rounded-xl text-[0.6875rem] font-black uppercase tracking-wider transition-[background-color,color,transform] duration-150 active:scale-[0.98]">Diambil</button>
+                    <button @click="filterStatus = 'Batal'; currentPage = 1" :class="filterStatus === 'Batal' ? 'bg-danger-100 text-danger-700' : 'text-muted hover:bg-surface-muted'" class="flex-1 min-h-[44px] py-2 rounded-xl text-[0.6875rem] font-black uppercase tracking-wider transition-[background-color,color,transform] duration-150 active:scale-[0.98]">Batal</button>
                 </div>
                 
                 <div class="flex gap-2 w-full items-center">
                     <!-- Simplified Date Filter -->
-                    <div class="relative w-[46px] h-[46px] shrink-0 bg-white border border-slate-200 rounded-2xl flex items-center justify-center text-slate-500 hover:bg-slate-50 transition-colors shadow-sm cursor-pointer" :class="{'ring-2 ring-emerald-400 border-emerald-400 bg-emerald-50 text-emerald-600': filterDate}">
+                    <div class="relative w-[46px] h-[46px] shrink-0 bg-surface border border-line rounded-xl flex items-center justify-center text-muted hover:bg-surface-muted transition-colors duration-150 shadow-xs cursor-pointer" :class="{'ring-2 ring-brand-200 border-brand-500 bg-brand-50 text-brand-700': filterDate}">
                         <input type="date" v-model="filterDate" @change="currentPage = 1" title="Pilih Tanggal" class="absolute inset-0 w-full h-full opacity-0 cursor-pointer z-10">
                         <i class="ph-bold ph-calendar-blank text-xl"></i>
-                        <div v-if="filterDate" class="absolute top-1 right-1 w-2 h-2 bg-rose-500 rounded-full border border-white"></div>
+                        <div v-if="filterDate" class="absolute top-1.5 right-1.5 w-2 h-2 bg-danger-600 rounded-full border border-surface"></div>
                     </div>
                     
                     <!-- Search Field -->
                     <div class="relative flex-1 min-w-0 h-[46px]">
-                        <i class="ph-bold ph-magnifying-glass absolute left-3 top-1/2 transform -translate-y-1/2 text-slate-400"></i>
-                        <input type="text" v-model="searchQuery" @input="currentPage = 1" placeholder="Cari nota, nama, hp..." class="w-full h-full pl-9 pr-10 py-2 text-[0.8125rem] font-bold border border-slate-200 rounded-2xl shadow-sm focus:ring-2 focus:ring-teal-300 bg-white outline-none transition-all placeholder-slate-400 text-slate-700">
-                        <button @click="startScan" class="absolute right-1 top-1/2 transform -translate-y-1/2 w-8 h-8 bg-teal-50 text-teal-600 rounded-xl flex items-center justify-center hover:bg-teal-100 transition-colors" title="Scan Barcode Resi">
+                        <i class="ph-bold ph-magnifying-glass absolute left-3.5 top-1/2 transform -translate-y-1/2 text-muted"></i>
+                        <input type="text" v-model="searchQuery" @input="currentPage = 1" placeholder="Cari nota, nama, hp..." class="w-full h-full pl-10 pr-12 py-2 text-[0.8125rem] font-bold border border-line rounded-xl shadow-xs focus:border-brand-500 focus:ring-2 focus:ring-brand-100 bg-surface outline-none transition-[border-color,box-shadow] duration-150 placeholder-muted-subtle text-ink">
+                        <button @click="startScan" class="absolute right-1 top-1/2 transform -translate-y-1/2 w-10 h-10 bg-brand-50 text-brand-700 rounded-lg flex items-center justify-center hover:bg-brand-100 active:scale-[0.98] transition-[background-color,transform] duration-150" title="Scan Barcode Resi">
                             <i class="ph-bold ph-barcode text-lg"></i>
                         </button>
                     </div>
@@ -338,57 +338,57 @@ const startScan = async () => {
         </div>
 
         <!-- Body POS (Scrollable Data) -->
-        <div class="flex-1 overflow-y-auto overflow-x-hidden pb-6 w-full flex flex-col items-center bg-slate-50 relative overscroll-y-contain" ref="scrollContainer" @touchstart="handleTouchStart" @touchmove="handleTouchMove" @touchend="handleTouchEnd">
+        <div class="flex-1 overflow-y-auto overflow-x-hidden pb-6 w-full flex flex-col items-center bg-surface-subtle relative overscroll-y-contain" ref="scrollContainer" @touchstart="handleTouchStart" @touchmove="handleTouchMove" @touchend="handleTouchEnd">
             
             <!-- PTR Indicator -->
-            <div class="w-full flex justify-center items-end overflow-hidden z-10 shrink-0" :class="[!isPulling || isRefreshing ? 'transition-all duration-300' : '']" :style="{ height: pullDistance + 'px', opacity: pullDistance / 50 }">
-                <div class="bg-white rounded-full p-2 mb-2 shadow-md flex items-center justify-center" :class="{ 'animate-spin': isRefreshing }">
-                    <i class="ph-bold ph-arrow-clockwise text-teal-600 text-lg" :style="{ transform: `rotate(${pullDistance * 5}deg)` }"></i>
+            <div class="w-full flex justify-center items-end overflow-hidden z-10 shrink-0" :class="[!isPulling || isRefreshing ? 'transition-[height,opacity] duration-200 ease-smooth' : '']" :style="{ height: pullDistance + 'px', opacity: pullDistance / 50 }">
+                <div class="bg-surface rounded-full p-2 mb-2 shadow-sm border border-line flex items-center justify-center" :class="{ 'animate-spin': isRefreshing }">
+                    <i class="ph-bold ph-arrow-clockwise text-brand-700 text-lg" :style="{ transform: `rotate(${pullDistance * 5}deg)` }"></i>
                 </div>
             </div>
 
-            <div class="w-full max-w-3xl px-4 pt-3 pb-20 shrink-0 flex-1">
+            <div class="w-full max-w-3xl px-4 pt-3 pb-24 shrink-0 flex-1">
                 
                 <div class="w-full">
-                    <div v-for="(tx, index) in transactions" :key="tx.ID" @click="openDetailModal(tx)" class="bg-white px-4 py-3 border border-slate-100 rounded-2xl active:bg-slate-50 transition-colors cursor-pointer relative shadow-sm mb-3">
-                        <div class="flex justify-between items-center mb-1">
-                            <h3 class="text-[0.8125rem] font-black text-slate-800 uppercase tracking-tight truncate">{{ getCustomerName(tx) }}</h3>
-                            <span class="text-[0.625rem] font-bold text-slate-500 font-mono tracking-widest">{{ tx['No Nota'] || tx.ID }}</span>
+                    <div v-for="(tx, index) in transactions" :key="tx.ID" @click="openDetailModal(tx)" class="bg-surface px-4 py-3.5 border border-line rounded-2xl hover:border-brand-300 active:bg-surface-muted active:scale-[0.99] transition-[background-color,border-color,transform] duration-150 cursor-pointer relative shadow-xs mb-3">
+                        <div class="flex justify-between items-center mb-1 gap-2">
+                            <h3 class="text-[0.8125rem] font-black text-ink uppercase tracking-tight truncate">{{ getCustomerName(tx) }}</h3>
+                            <span class="text-[0.6875rem] font-bold text-muted font-mono tracking-wider num-tabular shrink-0">{{ tx['No Nota'] || tx.ID }}</span>
                         </div>
-                        <div class="flex justify-between items-start mb-1.5">
-                            <p class="text-[0.6875rem] font-semibold text-slate-500 leading-snug w-2/3 pr-2 truncate">{{ (tx['Layanan'] || '').replace(/\+/g, ', ') }}</p>
-                            <p class="text-[0.75rem] font-black text-slate-700 whitespace-nowrap w-1/3 text-right">{{ formatRupiah(tx['Total Harga']) }}</p>
+                        <div class="flex justify-between items-start mb-2 gap-2">
+                            <p class="text-xs font-semibold text-muted leading-snug w-2/3 truncate">{{ (tx['Layanan'] || '').replace(/\+/g, ', ') }}</p>
+                            <p class="text-xs font-black text-ink whitespace-nowrap w-1/3 text-right num-tabular">{{ formatRupiah(tx['Total Harga']) }}</p>
                         </div>
-                        <div class="flex justify-between items-center">
-                            <p class="text-[0.625rem] font-medium text-slate-400">
-                                <i class="ph-fill ph-calendar-check"></i> Est: {{ getEstimasiSelesai(tx) }}
+                        <div class="flex justify-between items-center gap-2">
+                            <p class="text-[0.6875rem] font-semibold text-muted num-tabular">
+                                <i class="ph-fill ph-calendar-check text-brand-600 mr-1"></i> Est: {{ getEstimasiSelesai(tx) }}
                             </p>
                             <div class="flex gap-1.5 items-center">
-                                <span v-if="tx.Status === 'Batal'" class="px-2 py-0.5 rounded-md border text-[0.5625rem] font-bold uppercase bg-rose-50 text-rose-600 border-rose-200">BATAL</span>
-                                <span v-if="getNormalizedBayar(tx) === 'Lunas'" class="px-2 py-0.5 rounded-md border text-[0.5625rem] font-bold uppercase bg-emerald-50 text-emerald-600 border-emerald-200">LUNAS</span>
-                                <span v-else-if="getNormalizedBayar(tx) === 'DP'" class="px-2 py-0.5 rounded-md border text-[0.5625rem] font-bold uppercase bg-amber-50 text-amber-600 border-amber-200">DP</span>
-                                <span v-else-if="getNormalizedBayar(tx) === 'Potong Kuota'" class="px-2 py-0.5 rounded-md border text-[0.5625rem] font-bold uppercase bg-indigo-50 text-indigo-600 border-indigo-200">KUOTA</span>
-                                <span v-else class="px-2 py-0.5 rounded-md border text-[0.5625rem] font-bold uppercase bg-red-50 text-red-500 border-red-200">BELUM LUNAS</span>
+                                <span v-if="tx.Status === 'Batal'" class="badge-chip badge-danger text-[0.625rem] rounded-md">BATAL</span>
+                                <span v-if="getNormalizedBayar(tx) === 'Lunas'" class="badge-chip badge-success text-[0.625rem] rounded-md">LUNAS</span>
+                                <span v-else-if="getNormalizedBayar(tx) === 'DP'" class="badge-chip badge-warning text-[0.625rem] rounded-md">DP</span>
+                                <span v-else-if="getNormalizedBayar(tx) === 'Potong Kuota'" class="badge-chip badge-brand text-[0.625rem] rounded-md">KUOTA</span>
+                                <span v-else class="badge-chip badge-danger text-[0.625rem] rounded-md">BELUM LUNAS</span>
                             </div>
                         </div>
                     </div>
                     
                     <!-- Pagination Controls -->
-                    <div class="w-full mt-4 mb-2 bg-white rounded-[1.5rem] p-3 sm:p-4 flex justify-between items-center text-[0.8125rem] text-slate-500 shadow-sm border border-slate-100" v-if="totalPages > 1">
+                    <div class="w-full mt-4 mb-2 bg-surface rounded-2xl p-3 sm:p-4 flex justify-between items-center text-[0.8125rem] text-muted shadow-xs border border-line" v-if="totalPages > 1">
                         <div class="flex items-center gap-3">
-                            <span class="font-bold text-slate-400">HAL <span class="text-teal-600">{{ currentPage }}</span> / {{ totalPages }}</span>
-                            <select v-model="itemsPerPage" @change="currentPage = 1" class="border border-slate-200 bg-slate-50 rounded-lg px-2 py-1 outline-none font-bold text-slate-700 hover:border-teal-400 focus:border-teal-400 focus:ring-1 focus:ring-teal-400 shadow-sm cursor-pointer appearance-none pr-7 relative bg-[url('data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIGZpbGw9Im5vbmUiIHZpZXdCb3g9IjAgMCAyNCAyNCIgc3Ryb2tlPSIjMTRiOGE2Ij48cGF0aCBzdHJva2UtbGluZWNhcD0icm91bmQiIHN0cm9rZS1saW5lam9pbj0icm91bmQiIHN0cm9rZS13aWR0aD0iMiIgZD0iTTE5IDlsLTcgNy03LTciLz48L3N2Zz4=')] bg-[length:14px_14px] bg-[right_6px_center] bg-no-repeat text-[0.8125rem]">
+                            <span class="font-bold text-muted num-tabular">HAL <span class="text-brand-700">{{ currentPage }}</span> / {{ totalPages }}</span>
+                            <select v-model="itemsPerPage" @change="currentPage = 1" class="min-h-[44px] border border-line bg-surface-subtle rounded-xl px-2.5 py-1.5 outline-none font-bold text-ink-body hover:border-brand-400 focus:border-brand-500 focus:ring-2 focus:ring-brand-100 shadow-xs cursor-pointer appearance-none pr-8 relative bg-[url('data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIGZpbGw9Im5vbmUiIHZpZXdCb3g9IjAgMCAyNCAyNCIgc3Ryb2tlPSIjMGY3NjZlIj48cGF0aCBzdHJva2UtbGluZWNhcD0icm91bmQiIHN0cm9rZS1saW5lam9pbj0icm91bmQiIHN0cm9rZS13aWR0aD0iMiIgZD0iTTE5IDlsLTcgNy03LTciLz48L3N2Zz4=')] bg-[length:14px_14px] bg-[right_8px_center] bg-no-repeat text-[0.8125rem] num-tabular">
                                 <option :value="10">10</option>
                                 <option :value="15">15</option>
                                 <option :value="25">25</option>
                                 <option :value="50">50</option>
                             </select>
                         </div>
-                        <div class="flex gap-1.5">
-                            <button @click="currentPage--" :disabled="currentPage === 1" class="w-8 h-8 flex items-center justify-center rounded-lg bg-slate-50 text-slate-600 hover:bg-teal-50 hover:text-teal-600 disabled:opacity-30 disabled:hover:bg-slate-50 disabled:hover:text-slate-600 transition-colors">
+                        <div class="flex gap-2">
+                            <button @click="currentPage--" :disabled="currentPage === 1" class="w-11 h-11 flex items-center justify-center rounded-xl bg-surface-subtle border border-line text-ink-body hover:bg-brand-50 hover:text-brand-700 disabled:opacity-40 transition-[background-color,color,transform] duration-150 active:scale-[0.98]">
                                 <i class="ph-bold ph-caret-left"></i>
                             </button>
-                            <button @click="currentPage++" :disabled="currentPage === totalPages" class="w-8 h-8 flex items-center justify-center rounded-lg bg-slate-50 text-slate-600 hover:bg-teal-50 hover:text-teal-600 disabled:opacity-30 disabled:hover:bg-slate-50 disabled:hover:text-slate-600 transition-colors">
+                            <button @click="currentPage++" :disabled="currentPage === totalPages" class="w-11 h-11 flex items-center justify-center rounded-xl bg-surface-subtle border border-line text-ink-body hover:bg-brand-50 hover:text-brand-700 disabled:opacity-40 transition-[background-color,color,transform] duration-150 active:scale-[0.98]">
                                 <i class="ph-bold ph-caret-right"></i>
                             </button>
                         </div>
@@ -398,65 +398,67 @@ const startScan = async () => {
         </div>
 
         <!-- Footer POS -->
-        <div class="fixed bottom-0 left-0 w-full bg-white/95 backdrop-blur-md border-t border-slate-200/50 pt-2 px-4 shadow-[0_-5px_15px_rgba(0,0,0,0.05)] z-30 flex justify-center transition-all" style="padding-bottom: max(0.5rem, env(safe-area-inset-bottom, 0px));">
+        <div class="fixed bottom-0 left-0 w-full bg-surface border-t border-line pt-2.5 px-4 shadow-sm z-30 flex justify-center" style="padding-bottom: max(0.625rem, env(safe-area-inset-bottom, 0px));">
             <div class="w-full max-w-3xl">
-                <button @click="openAddTransaction" class="w-full bg-gradient-to-r from-teal-400 to-teal-500 hover:from-teal-500 hover:to-teal-600 text-white font-black tracking-wide py-2 rounded-xl shadow-sm shadow-teal-500/30 flex items-center justify-center text-[0.875rem] transition-transform transform active:scale-95"><i class="ph-bold ph-plus-circle text-lg mr-2"></i> TAMBAH TRX BARU</button>
+                <button @click="openAddTransaction" class="w-full min-h-[48px] bg-brand-700 hover:bg-brand-800 text-white font-black tracking-wide py-3 rounded-xl shadow-xs flex items-center justify-center text-sm transition-[background-color,transform] duration-150 ease-smooth active:scale-[0.98]"><i class="ph-bold ph-plus-circle text-lg mr-2"></i> TAMBAH TRX BARU</button>
             </div>
         </div>
 
         <!-- MODAL UPDATE TRANSAKSI -->
-        <div v-if="isDetailModalOpen" class="fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-[9999] flex items-end sm:items-center justify-center sm:p-4">
-            <div class="bg-white rounded-t-[2rem] sm:rounded-[2rem] shadow-2xl w-full max-w-md flex flex-col relative modal-enter overflow-hidden max-h-[90vh] mx-auto">
-                <div class="px-5 py-4 border-b border-slate-100 flex justify-between items-center bg-white z-20 shrink-0">
-                    <h3 class="text-lg font-black text-slate-800 tracking-tight">Edit / Update Transaksi</h3>
-                    <button type="button" @click="closeDetailModal" class="w-8 h-8 bg-slate-100 text-slate-500 rounded-full flex items-center justify-center hover:bg-red-100 hover:text-red-600 transition-colors"><i class="ph-bold ph-x"></i></button>
+        <Transition name="modal-fade">
+        <div v-if="isDetailModalOpen" class="fixed inset-0 bg-ink/60 z-[9999] flex items-end sm:items-center justify-center sm:p-4">
+            <div class="modal-panel bg-surface rounded-t-2xl sm:rounded-2xl shadow-md border border-line w-full max-w-md flex flex-col overflow-hidden max-h-[90vh] mx-auto">
+                <div class="px-5 py-4 border-b border-line flex justify-between items-center bg-surface z-20 shrink-0">
+                    <h3 class="text-lg font-black text-ink tracking-tight">Edit / Update Transaksi</h3>
+                    <button type="button" @click="closeDetailModal" class="w-11 h-11 bg-surface-muted text-muted rounded-full flex items-center justify-center hover:bg-danger-50 hover:text-danger-700 active:scale-[0.98] transition-[background-color,color,transform] duration-150"><i class="ph-bold ph-x text-lg"></i></button>
                 </div>
                 
-                <div class="p-5 overflow-y-auto bg-slate-50 flex-1 w-full flex justify-center items-start" v-if="selectedTx">
+                <div class="p-5 overflow-y-auto bg-surface-subtle flex-1 w-full flex justify-center items-start" v-if="selectedTx">
                     <!-- Aman dengan v-html karena seluruh nilai data di generateReceiptHTML telah di-escape via escapeHtml() -->
-                    <div class="w-full max-w-[300px] bg-white p-4 shadow-sm border border-slate-200" v-html="generateReceiptHTML(selectedTx, store)"></div>
+                    <div class="w-full max-w-[300px] bg-surface p-4 shadow-xs border border-line" v-html="generateReceiptHTML(selectedTx, store)"></div>
                 </div>
 
-                <div class="p-5 bg-white border-t border-slate-100 shrink-0" v-if="selectedTx">
-                    <div class="grid grid-cols-2 gap-3 mb-5">
+                <div class="p-5 bg-surface border-t border-line shrink-0" v-if="selectedTx">
+                    <div class="grid grid-cols-2 gap-3 mb-4">
                         <div>
-                            <label class="block text-[0.625rem] font-black text-slate-400 mb-2 uppercase tracking-widest truncate">Status Pembayaran</label>
-                            <select v-model="selectedTx.Pembayaran" class="w-full px-3 py-3 rounded-xl bg-slate-50 border border-slate-200 outline-none text-sm font-bold focus:ring-2 focus:ring-teal-300">
+                            <label class="block text-[0.6875rem] font-extrabold text-muted mb-1.5 uppercase tracking-wider truncate">Status Pembayaran</label>
+                            <select v-model="selectedTx.Pembayaran" class="w-full min-h-[44px] px-3 py-2.5 rounded-xl bg-surface-subtle border border-line outline-none text-sm font-bold text-ink-body focus:border-brand-500 focus:ring-2 focus:ring-brand-100">
                                 <option v-for="pOpt in PAYMENT_STATUSES.filter(x => x !== 'Potong Kuota' || selectedTx.Pembayaran === 'Potong Kuota')" :key="pOpt" :value="pOpt">{{ pOpt }}</option>
                             </select>
                         </div>
                         <div>
-                            <label class="block text-[0.625rem] font-black text-slate-400 mb-2 uppercase tracking-widest truncate">Status Transaksi</label>
-                            <select v-model="selectedTx.Status" class="w-full px-3 py-3 rounded-xl bg-slate-50 border border-slate-200 outline-none text-sm font-bold focus:ring-2 focus:ring-teal-300">
+                            <label class="block text-[0.6875rem] font-extrabold text-muted mb-1.5 uppercase tracking-wider truncate">Status Transaksi</label>
+                            <select v-model="selectedTx.Status" class="w-full min-h-[44px] px-3 py-2.5 rounded-xl bg-surface-subtle border border-line outline-none text-sm font-bold text-ink-body focus:border-brand-500 focus:ring-2 focus:ring-brand-100">
                                 <option v-for="sOpt in TX_STATUSES" :key="sOpt" :value="sOpt">{{ sOpt }}</option>
                             </select>
                         </div>
                     </div>
                     
                     <div class="flex items-center gap-2 w-full">
-                        <button type="button" @click="actionPrintReceipt(selectedTx, store)" title="Print Nota" class="w-12 h-12 bg-slate-100 text-slate-600 hover:bg-slate-200 hover:text-slate-800 rounded-2xl shadow-sm active:scale-95 transition-all flex items-center justify-center shrink-0">
+                        <button type="button" @click="actionPrintReceipt(selectedTx, store)" title="Print Nota" class="w-12 h-12 rounded-xl flex items-center justify-center shrink-0 border border-line bg-surface-muted text-ink-body hover:bg-line active:scale-[0.98] transition-[background-color,transform] duration-150">
                             <i class="ph-bold ph-printer text-xl"></i>
                         </button>
-                        <button type="button" @click="actionSendWA(selectedTx, store)" title="Kirim WA" class="w-12 h-12 bg-emerald-50 text-emerald-600 hover:bg-emerald-100 hover:text-emerald-700 rounded-2xl shadow-sm active:scale-95 transition-all flex items-center justify-center shrink-0">
+                        <button type="button" @click="actionSendWA(selectedTx, store)" title="Kirim WA" class="w-12 h-12 rounded-xl flex items-center justify-center shrink-0 border border-success-200 bg-success-50 text-success-700 hover:bg-success-100 active:scale-[0.98] transition-[background-color,transform] duration-150">
                             <i class="ph-bold ph-whatsapp-logo text-xl"></i>
                         </button>
-                        <button type="button" @click="actionSharePDF(selectedTx, store)" title="Share PDF" class="w-12 h-12 bg-rose-50 text-rose-600 hover:bg-rose-100 hover:text-rose-700 rounded-2xl shadow-sm active:scale-95 transition-all flex items-center justify-center shrink-0">
+                        <button type="button" @click="actionSharePDF(selectedTx, store)" title="Share PDF" class="w-12 h-12 rounded-xl flex items-center justify-center shrink-0 border border-danger-200 bg-danger-50 text-danger-700 hover:bg-danger-100 active:scale-[0.98] transition-[background-color,transform] duration-150">
                             <i class="ph-bold ph-file-pdf text-xl"></i>
                         </button>
-                        <button type="button" @click="actionShareJPG(selectedTx, store)" title="Share JPG" class="w-12 h-12 bg-blue-50 text-blue-600 hover:bg-blue-100 hover:text-blue-700 rounded-2xl shadow-sm active:scale-95 transition-all flex items-center justify-center shrink-0">
+                        <button type="button" @click="actionShareJPG(selectedTx, store)" title="Share JPG" class="w-12 h-12 rounded-xl flex items-center justify-center shrink-0 border border-info-200 bg-info-50 text-info-700 hover:bg-info-100 active:scale-[0.98] transition-[background-color,transform] duration-150">
                             <i class="ph-bold ph-image text-xl"></i>
                         </button>
-                        <button type="button" @click="saveDetailStatus" class="flex-1 bg-gradient-to-r from-teal-400 to-teal-500 hover:from-teal-500 hover:to-teal-600 text-white font-black h-12 rounded-2xl shadow-xl shadow-teal-500/30 active:scale-95 transition-all flex items-center justify-center text-[0.8125rem]">
-                            <i class="ph-bold ph-floppy-disk mr-1 text-lg"></i> SIMPAN
+                        <button type="button" @click="saveDetailStatus" class="ui-btn-brand flex-1 h-12 font-black text-xs">
+                            <i class="ph-bold ph-floppy-disk mr-1.5 text-lg"></i> SIMPAN
                         </button>
                     </div>
                     
-                    <button @click="openEditRincian" class="w-full mt-3 py-3 rounded-2xl border border-slate-200 text-slate-600 font-bold text-sm hover:bg-slate-50 transition-colors flex items-center justify-center gap-2">
+                    <button @click="openEditRincian" class="w-full min-h-[44px] mt-3 py-2.5 rounded-xl border border-line text-ink-body font-bold text-sm hover:bg-surface-muted active:scale-[0.98] transition-[background-color,transform] duration-150 flex items-center justify-center gap-2">
                         <i class="ph-bold ph-pencil-simple"></i> UBAH RINCIAN LAYANAN
                     </button>
                 </div>
             </div>
         </div>
+        </Transition>
         
         <!-- Modals -->
         <TransactionFormModal v-if="isTxFormOpen" :isOpen="isTxFormOpen" :initialData="txFormInitialData" @close="isTxFormOpen = false" @saved="handleTxSaved" />
@@ -464,35 +466,37 @@ const startScan = async () => {
         <BluetoothManagerModal :is-open="store.isBluetoothModalOpen" @close="store.isBluetoothModalOpen = false" />
         
         <!-- Success Modal (After Save) -->
-        <div v-if="isSuccessModalOpen" class="fixed inset-0 bg-slate-900/80 backdrop-blur-md z-[9999] flex items-center justify-center p-4">
-            <div class="bg-white rounded-3xl shadow-2xl w-full max-w-sm flex flex-col relative overflow-hidden max-h-[85vh] animate-scaleUp">
-                <div class="px-5 py-4 border-b border-slate-100 flex justify-between items-center bg-white z-20 shrink-0">
-                    <h3 class="text-lg font-black text-slate-800 tracking-tight">Preview Nota</h3>
-                    <button type="button" @click="closeSuccessModal" class="w-8 h-8 bg-slate-100 text-slate-500 rounded-full flex items-center justify-center hover:bg-red-100 hover:text-red-600 transition-colors">
-                        <i class="ph-bold ph-x"></i>
+        <Transition name="modal-fade">
+        <div v-if="isSuccessModalOpen" class="fixed inset-0 bg-ink/70 z-[9999] flex items-center justify-center p-4">
+            <div class="modal-panel bg-surface rounded-2xl shadow-md border border-line w-full max-w-sm flex flex-col relative overflow-hidden max-h-[85vh]">
+                <div class="px-5 py-4 border-b border-line flex justify-between items-center bg-surface z-20 shrink-0">
+                    <h3 class="text-lg font-black text-ink tracking-tight">Preview Nota</h3>
+                    <button type="button" @click="closeSuccessModal" class="w-11 h-11 bg-surface-muted text-muted rounded-full flex items-center justify-center hover:bg-danger-50 hover:text-danger-700 active:scale-[0.98] transition-[background-color,color,transform] duration-150">
+                        <i class="ph-bold ph-x text-lg"></i>
                     </button>
                 </div>
                 
-                <div class="p-5 overflow-y-auto bg-slate-50 flex-1 w-full flex justify-center items-start" v-if="savedTxPreview">
+                <div class="p-5 overflow-y-auto bg-surface-subtle flex-1 w-full flex justify-center items-start" v-if="savedTxPreview">
                     <!-- Aman dengan v-html karena seluruh nilai data di generateReceiptHTML telah di-escape via escapeHtml() -->
-                    <div class="w-full max-w-[300px] bg-white p-4 shadow-sm border border-slate-200" v-html="generateReceiptHTML(savedTxPreview, store)"></div>
+                    <div class="w-full max-w-[300px] bg-surface p-4 shadow-xs border border-line" v-html="generateReceiptHTML(savedTxPreview, store)"></div>
                 </div>
 
-                <div class="p-4 bg-white border-t border-slate-100 shrink-0 flex gap-2" v-if="savedTxPreview">
-                    <button type="button" @click="actionPrintReceipt(savedTxPreview, store)" class="flex-1 bg-slate-100 text-slate-600 font-black py-3 rounded-2xl shadow-sm hover:bg-slate-200 flex items-center justify-center transition-transform active:scale-95 text-[0.75rem]">
+                <div class="p-4 bg-surface border-t border-line shrink-0 flex gap-2" v-if="savedTxPreview">
+                    <button type="button" @click="actionPrintReceipt(savedTxPreview, store)" class="flex-1 min-h-[48px] bg-surface-muted border border-line text-ink-body font-black py-3 rounded-xl shadow-xs hover:bg-line flex items-center justify-center transition-[background-color,transform] duration-150 active:scale-[0.98] text-xs">
                         <i class="ph-bold ph-printer text-lg mr-1"></i> PRINT
                     </button>
-                    <button type="button" @click="actionSendWA(savedTxPreview, store)" class="flex-1 bg-emerald-50 text-emerald-600 font-black py-3 rounded-2xl shadow-sm hover:bg-emerald-100 flex items-center justify-center transition-transform active:scale-95 text-[0.75rem]">
+                    <button type="button" @click="actionSendWA(savedTxPreview, store)" class="flex-1 min-h-[48px] bg-success-50 border border-success-200 text-success-700 font-black py-3 rounded-xl shadow-xs hover:bg-success-100 flex items-center justify-center transition-[background-color,transform] duration-150 active:scale-[0.98] text-xs">
                         <i class="ph-bold ph-whatsapp-logo text-lg mr-1"></i> WA
                     </button>
-                    <button type="button" @click="actionSharePDF(savedTxPreview, store)" class="w-12 h-12 shrink-0 bg-rose-50 text-rose-600 font-black rounded-2xl shadow-sm hover:bg-rose-100 flex items-center justify-center transition-transform active:scale-95">
+                    <button type="button" @click="actionSharePDF(savedTxPreview, store)" class="w-12 h-12 shrink-0 bg-danger-50 border border-danger-200 text-danger-700 font-black rounded-xl shadow-xs hover:bg-danger-100 flex items-center justify-center transition-[background-color,transform] duration-150 active:scale-[0.98]">
                         <i class="ph-bold ph-file-pdf text-lg"></i>
                     </button>
-                    <button type="button" @click="actionShareJPG(savedTxPreview, store)" class="w-12 h-12 shrink-0 bg-blue-50 text-blue-600 font-black rounded-2xl shadow-sm hover:bg-blue-100 flex items-center justify-center transition-transform active:scale-95">
+                    <button type="button" @click="actionShareJPG(savedTxPreview, store)" class="w-12 h-12 shrink-0 bg-info-50 border border-info-200 text-info-700 font-black rounded-xl shadow-xs hover:bg-info-100 flex items-center justify-center transition-[background-color,transform] duration-150 active:scale-[0.98]">
                         <i class="ph-bold ph-image text-lg"></i>
                     </button>
                 </div>
             </div>
         </div>
+        </Transition>
     </div>
 </template>

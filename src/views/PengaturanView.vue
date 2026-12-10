@@ -164,77 +164,73 @@ const saveSettings = async () => {
 </script>
 
 <template>
-    <div class="fade-in p-4 sm:p-6 w-full flex-1 flex flex-col min-h-0 min-w-0 items-center overflow-y-auto">
+    <div class="p-4 sm:p-6 w-full flex-1 flex flex-col min-h-0 min-w-0 items-center overflow-y-auto">
         <div class="w-full max-w-4xl space-y-6 pb-20">
             <!-- Header -->
-            <div class="bg-white rounded-[2rem] p-6 shadow-sm border border-slate-100 flex items-center justify-between">
+            <div class="bg-surface rounded-2xl p-6 shadow-sm border border-line flex items-center justify-between">
                 <div>
-                    <h2 class="text-2xl font-black text-slate-800 tracking-tight flex items-center">
-                        <div class="w-10 h-10 rounded-xl bg-teal-50 text-teal-600 flex items-center justify-center mr-3 shadow-inner">
+                    <h2 class="text-xl sm:text-2xl font-black text-ink tracking-tight flex items-center">
+                        <div class="w-10 h-10 rounded-xl bg-brand-50 border border-brand-200 text-brand-700 flex items-center justify-center mr-3 shrink-0">
                             <i class="ph-bold ph-gear text-xl"></i>
                         </div>
                         Pengaturan Sistem
                     </h2>
-                    <p class="text-slate-500 font-medium text-sm mt-1 ml-[52px]">Sesuaikan informasi toko, koneksi printer, dan preferensi struk aplikasi Anda.</p>
+                    <p class="text-muted font-medium text-sm mt-1 ml-[52px]">Sesuaikan informasi toko, koneksi printer, dan preferensi struk aplikasi Anda.</p>
                 </div>
             </div>
 
             <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
                 <!-- Col 1: Informasi Toko -->
                 <div class="space-y-6">
-                    <div class="bg-white rounded-[2rem] p-6 sm:p-8 shadow-sm border border-slate-100 relative overflow-hidden">
-                        <div class="absolute top-0 right-0 w-32 h-32 bg-gradient-to-br from-indigo-50 to-white rounded-bl-full -z-10 opacity-60"></div>
-                        
-                        <h3 class="text-lg font-bold text-slate-800 mb-6 flex items-center">
-                            <i class="ph-fill ph-storefront text-indigo-500 mr-2 text-xl"></i> Informasi Toko
+                    <div class="bg-surface rounded-2xl p-6 sm:p-7 shadow-sm border border-line">
+                        <h3 class="text-lg font-bold text-ink mb-5 flex items-center">
+                            <i class="ph-fill ph-storefront text-brand-600 mr-2 text-xl"></i> Informasi Toko
                         </h3>
                         
                         <div class="space-y-4">
                             <div>
-                                <label class="block text-[0.6875rem] font-extrabold text-slate-500 mb-1.5 uppercase tracking-wide">Nama Laundry</label>
-                                <input type="text" v-model="formData.namaToko" placeholder="Masukkan nama toko..." class="w-full px-4 py-3 rounded-xl bg-slate-50 border border-slate-200 focus:border-indigo-400 focus:ring-2 focus:ring-indigo-50 outline-none transition-all text-sm font-bold text-slate-800">
+                                <label class="block text-[0.6875rem] font-extrabold text-muted mb-1.5 uppercase tracking-wide">Nama Laundry</label>
+                                <input type="text" v-model="formData.namaToko" placeholder="Masukkan nama toko..." class="ui-input">
                             </div>
                             <div>
-                                <label class="block text-[0.6875rem] font-extrabold text-slate-500 mb-1.5 uppercase tracking-wide">Nomor Telepon / WA</label>
-                                <input type="text" v-model="formData.noTelp" placeholder="Contoh: 08123456789" class="w-full px-4 py-3 rounded-xl bg-slate-50 border border-slate-200 focus:border-indigo-400 focus:ring-2 focus:ring-indigo-50 outline-none transition-all text-sm font-bold text-slate-800">
+                                <label class="block text-[0.6875rem] font-extrabold text-muted mb-1.5 uppercase tracking-wide">Nomor Telepon / WA</label>
+                                <input type="text" v-model="formData.noTelp" placeholder="Contoh: 08123456789" class="ui-input num-tabular">
                             </div>
                             <div>
-                                <label class="block text-[0.6875rem] font-extrabold text-slate-500 mb-1.5 uppercase tracking-wide">Alamat Toko</label>
-                                <textarea rows="3" v-model="formData.alamatToko" placeholder="Alamat lengkap toko..." class="w-full px-4 py-3 rounded-xl bg-slate-50 border border-slate-200 focus:border-indigo-400 focus:ring-2 focus:ring-indigo-50 outline-none transition-all text-sm font-medium text-slate-700 resize-none"></textarea>
+                                <label class="block text-[0.6875rem] font-extrabold text-muted mb-1.5 uppercase tracking-wide">Alamat Toko</label>
+                                <textarea rows="3" v-model="formData.alamatToko" placeholder="Alamat lengkap toko..." class="ui-input py-3 font-medium text-ink-body resize-none"></textarea>
                             </div>
                         </div>
                     </div>
 
                     <!-- Col 1: Logo Upload -->
-                    <div class="bg-white rounded-[2rem] p-6 sm:p-8 shadow-sm border border-slate-100 relative overflow-hidden">
-                        <div class="absolute top-0 right-0 w-32 h-32 bg-gradient-to-br from-fuchsia-50 to-white rounded-bl-full -z-10 opacity-60"></div>
-                        
-                        <h3 class="text-lg font-bold text-slate-800 mb-6 flex items-center">
-                            <i class="ph-fill ph-image text-fuchsia-500 mr-2 text-xl"></i> Logo Toko
+                    <div class="bg-surface rounded-2xl p-6 sm:p-7 shadow-sm border border-line">
+                        <h3 class="text-lg font-bold text-ink mb-5 flex items-center">
+                            <i class="ph-fill ph-image text-brand-600 mr-2 text-xl"></i> Logo Toko
                         </h3>
 
-                        <div class="flex items-center gap-6">
-                            <div class="w-24 h-24 bg-slate-50 rounded-2xl border-2 border-dashed border-slate-200 flex items-center justify-center shrink-0 overflow-hidden shadow-inner group relative">
+                        <div class="flex items-center gap-5">
+                            <div class="w-24 h-24 bg-surface-subtle rounded-2xl border-2 border-dashed border-line-strong flex items-center justify-center shrink-0 overflow-hidden group relative">
                                 <template v-if="formData.logo">
                                     <img :src="formData.logo" class="w-full h-full object-contain p-2" />
-                                    <div class="absolute inset-0 bg-black/40 flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity">
-                                        <button @click="clearLogo" class="w-8 h-8 bg-red-500 text-white rounded-full flex items-center justify-center shadow-lg transform hover:scale-110 transition-transform" title="Hapus Logo">
+                                    <div class="absolute inset-0 bg-ink/40 flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity duration-150">
+                                        <button @click="clearLogo" class="w-9 h-9 bg-danger-600 text-white rounded-full flex items-center justify-center shadow-sm active:scale-[0.98] transition-transform duration-150" title="Hapus Logo">
                                             <i class="ph-bold ph-trash"></i>
                                         </button>
                                     </div>
                                 </template>
                                 <template v-else>
-                                    <i class="ph-bold ph-image text-4xl text-slate-300"></i>
+                                    <i class="ph-bold ph-image text-4xl text-line-strong"></i>
                                 </template>
                             </div>
                             
                             <div class="flex-1">
                                 <input type="file" id="logo-upload" accept="image/png, image/jpeg" class="hidden" @change="handleImageUpload">
-                                <label for="logo-upload" class="cursor-pointer inline-flex items-center px-5 py-2.5 bg-gradient-to-r from-fuchsia-50 to-fuchsia-100 hover:from-fuchsia-100 hover:to-fuchsia-200 border border-fuchsia-200 text-fuchsia-700 rounded-xl text-sm font-bold shadow-sm active:scale-95 transition-all">
+                                <label for="logo-upload" class="cursor-pointer min-h-[44px] inline-flex items-center px-5 py-2.5 bg-brand-50 hover:bg-brand-100 border border-brand-200 text-brand-700 rounded-xl text-sm font-bold shadow-xs active:scale-[0.98] transition-[background-color,transform] duration-150">
                                     <i class="ph-bold ph-upload-simple mr-2 text-lg"></i> Pilih Gambar
                                 </label>
-                                <p class="text-[0.6875rem] font-semibold text-slate-400 mt-3 bg-slate-50 p-2 rounded-lg inline-block border border-slate-100">Format: JPG, PNG. Max: 1MB.</p>
-                                <p v-if="logoError" class="text-xs font-bold text-rose-600 mt-2 flex items-start gap-1.5">
+                                <p class="text-[0.6875rem] font-semibold text-muted mt-3 bg-surface-subtle px-2.5 py-1.5 rounded-lg inline-block border border-line">Format: JPG, PNG. Max: 1MB.</p>
+                                <p v-if="logoError" class="text-xs font-bold text-danger-700 mt-2 flex items-start gap-1.5">
                                     <i class="ph-bold ph-warning-circle text-sm shrink-0 mt-0.5"></i>
                                     <span>{{ logoError }}</span>
                                 </p>
@@ -243,45 +239,41 @@ const saveSettings = async () => {
                     </div>
 
                     <!-- Col 1: Cloudinary Unsigned Foto Transaksi -->
-                    <div class="bg-white rounded-[2rem] p-6 sm:p-8 shadow-sm border border-slate-100 relative overflow-hidden">
-                        <div class="absolute top-0 right-0 w-32 h-32 bg-gradient-to-br from-sky-50 to-white rounded-bl-full -z-10 opacity-60"></div>
-
-                        <h3 class="text-lg font-bold text-slate-800 mb-2 flex items-center">
-                            <i class="ph-fill ph-cloud-arrow-up text-sky-500 mr-2 text-xl"></i> Cloudinary Foto Transaksi
+                    <div class="bg-surface rounded-2xl p-6 sm:p-7 shadow-sm border border-line">
+                        <h3 class="text-lg font-bold text-ink mb-2 flex items-center">
+                            <i class="ph-fill ph-cloud-arrow-up text-brand-600 mr-2 text-xl"></i> Cloudinary Foto Transaksi
                         </h3>
-                        <p class="text-[0.6875rem] font-medium text-slate-500 mb-5 leading-relaxed">
-                            Foto transaksi menggunakan <strong>Unsigned Upload Preset</strong> Cloudinary ke folder <code class="px-1 py-0.5 bg-slate-100 rounded text-slate-700 font-mono">wrlaundry/transaksi</code> (tanpa API key/secret). Tersinkron ke semua HP kasir.
+                        <p class="text-xs font-medium text-muted mb-5 leading-relaxed">
+                            Foto transaksi menggunakan <strong>Unsigned Upload Preset</strong> Cloudinary ke folder <code class="px-1.5 py-0.5 bg-surface-muted rounded text-ink font-mono">wrlaundry/transaksi</code> (tanpa API key/secret). Tersinkron ke semua HP kasir.
                         </p>
 
                         <div class="space-y-4">
                             <div>
-                                <label class="block text-[0.6875rem] font-extrabold text-slate-500 mb-1.5 uppercase tracking-wide">Cloud Name</label>
-                                <input type="text" v-model="formData.cloudinaryCloudName" placeholder="lk35nfxx" class="w-full px-4 py-3 rounded-xl bg-slate-50 border border-slate-200 focus:border-sky-400 focus:ring-2 focus:ring-sky-50 outline-none transition-all text-sm font-bold text-slate-800 font-mono">
+                                <label class="block text-[0.6875rem] font-extrabold text-muted mb-1.5 uppercase tracking-wide">Cloud Name</label>
+                                <input type="text" v-model="formData.cloudinaryCloudName" placeholder="lk35nfxx" class="ui-input font-mono">
                             </div>
                             <div>
-                                <label class="block text-[0.6875rem] font-extrabold text-slate-500 mb-1.5 uppercase tracking-wide">Unsigned Upload Preset</label>
-                                <input type="text" v-model="formData.cloudinaryUploadPreset" placeholder="WRLaundry_transaksi" class="w-full px-4 py-3 rounded-xl bg-slate-50 border border-slate-200 focus:border-sky-400 focus:ring-2 focus:ring-sky-50 outline-none transition-all text-sm font-bold text-slate-800 font-mono">
+                                <label class="block text-[0.6875rem] font-extrabold text-muted mb-1.5 uppercase tracking-wide">Unsigned Upload Preset</label>
+                                <input type="text" v-model="formData.cloudinaryUploadPreset" placeholder="WRLaundry_transaksi" class="ui-input font-mono">
                             </div>
                         </div>
                     </div>
 
                     <!-- Col 1: Tampilan Aplikasi -->
-                    <div class="bg-white rounded-[2rem] p-6 sm:p-8 shadow-sm border border-slate-100 relative overflow-hidden">
-                        <div class="absolute top-0 right-0 w-32 h-32 bg-gradient-to-br from-emerald-50 to-white rounded-bl-full -z-10 opacity-60"></div>
-                        
-                        <h3 class="text-lg font-bold text-slate-800 mb-6 flex items-center">
-                            <i class="ph-fill ph-monitor text-emerald-500 mr-2 text-xl"></i> Tampilan Aplikasi
+                    <div class="bg-surface rounded-2xl p-6 sm:p-7 shadow-sm border border-line">
+                        <h3 class="text-lg font-bold text-ink mb-5 flex items-center">
+                            <i class="ph-fill ph-monitor text-brand-600 mr-2 text-xl"></i> Tampilan Aplikasi
                         </h3>
 
                         <div class="space-y-4">
                             <div>
-                                <label class="block text-[0.6875rem] font-extrabold text-slate-500 mb-2 uppercase tracking-wide">Ukuran Tampilan (Zoom)</label>
-                                <div class="flex items-center gap-4">
-                                    <span class="text-xs font-bold text-slate-400">A-</span>
-                                    <input type="range" min="14" max="20" step="2" v-model="appZoom" class="w-full accent-emerald-500 h-2 bg-slate-200 rounded-lg appearance-none cursor-pointer">
-                                    <span class="text-lg font-bold text-slate-600">A+</span>
+                                <label class="block text-[0.6875rem] font-extrabold text-muted mb-2 uppercase tracking-wide">Ukuran Tampilan (Zoom)</label>
+                                <div class="flex items-center gap-4 min-h-[44px]">
+                                    <span class="text-xs font-bold text-muted">A-</span>
+                                    <input type="range" min="14" max="20" step="2" v-model="appZoom" class="w-full accent-brand-600 h-2 bg-line rounded-lg appearance-none cursor-pointer">
+                                    <span class="text-lg font-bold text-ink-body">A+</span>
                                 </div>
-                                <div class="flex justify-between text-[0.625rem] font-bold text-slate-400 mt-2 px-1">
+                                <div class="flex justify-between text-[0.6875rem] font-bold text-muted mt-1 px-1">
                                     <span>S</span>
                                     <span>Normal</span>
                                     <span>L</span>
@@ -294,53 +286,49 @@ const saveSettings = async () => {
 
                 <!-- Col 2: Printer & Footer -->
                 <div class="space-y-6">
-                    <div class="bg-white rounded-[2rem] p-6 sm:p-8 shadow-sm border border-slate-100 relative overflow-hidden">
-                        <div class="absolute top-0 right-0 w-32 h-32 bg-gradient-to-br from-blue-50 to-white rounded-bl-full -z-10 opacity-60"></div>
-                        
-                        <h3 class="text-lg font-bold text-slate-800 mb-6 flex items-center">
-                            <i class="ph-fill ph-printer text-blue-500 mr-2 text-xl"></i> Printer Bluetooth
+                    <div class="bg-surface rounded-2xl p-6 sm:p-7 shadow-sm border border-line">
+                        <h3 class="text-lg font-bold text-ink mb-5 flex items-center">
+                            <i class="ph-fill ph-printer text-brand-600 mr-2 text-xl"></i> Printer Bluetooth
                         </h3>
                         
                         <div class="space-y-4">
                             <!-- Printer selection uses global modal -->
-                            <div v-if="store.connectedPrinter" class="p-4 bg-teal-50 border border-teal-100 rounded-xl flex items-center justify-between">
-                                <div>
-                                    <p class="text-[0.625rem] font-bold text-teal-600 uppercase tracking-wider mb-1">Terkoneksi Saat Ini</p>
-                                    <p class="font-bold text-slate-800">{{ store.connectedPrinter.name }}</p>
-                                    <p class="text-xs text-slate-500">{{ store.connectedPrinter.address }}</p>
+                            <div v-if="store.connectedPrinter" class="p-4 bg-brand-50 border border-brand-200 rounded-xl flex items-center justify-between gap-3">
+                                <div class="min-w-0">
+                                    <p class="text-[0.6875rem] font-bold text-brand-700 uppercase tracking-wider mb-1">Terkoneksi Saat Ini</p>
+                                    <p class="font-bold text-ink truncate">{{ store.connectedPrinter.name }}</p>
+                                    <p class="text-xs text-muted font-mono num-tabular">{{ store.connectedPrinter.address }}</p>
                                 </div>
-                                <div class="w-10 h-10 rounded-full bg-teal-100 text-teal-600 flex items-center justify-center">
+                                <div class="w-10 h-10 rounded-full bg-brand-100 text-brand-700 flex items-center justify-center shrink-0">
                                     <i class="ph-fill ph-check-circle text-2xl"></i>
                                 </div>
                             </div>
-                            <div v-else class="p-4 bg-slate-50 border border-slate-200 rounded-xl flex items-center gap-3">
-                                <div class="w-10 h-10 rounded-full bg-slate-200 text-slate-400 flex items-center justify-center shrink-0">
+                            <div v-else class="p-4 bg-surface-subtle border border-line rounded-xl flex items-center gap-3">
+                                <div class="w-10 h-10 rounded-full bg-surface-muted text-muted flex items-center justify-center shrink-0">
                                     <i class="ph-bold ph-printer-slash text-xl"></i>
                                 </div>
                                 <div>
-                                    <p class="font-bold text-slate-700 text-sm">Belum Ada Printer</p>
-                                    <p class="text-[0.6875rem] text-slate-500 mt-0.5">Silakan cari dan hubungkan printer Anda.</p>
+                                    <p class="font-bold text-ink-body text-sm">Belum Ada Printer</p>
+                                    <p class="text-xs text-muted mt-0.5">Silakan cari dan hubungkan printer Anda.</p>
                                 </div>
                             </div>
                             
-                            <button @click="store.isBluetoothModalOpen = true" type="button" class="w-full py-3.5 px-4 bg-blue-50 hover:bg-blue-100 text-blue-600 font-bold rounded-xl text-sm transition-colors border border-blue-200 flex justify-center items-center shadow-sm">
+                            <button @click="store.isBluetoothModalOpen = true" type="button" class="w-full min-h-[44px] py-3 px-4 bg-brand-50 hover:bg-brand-100 text-brand-700 font-bold rounded-xl text-sm transition-[background-color,transform] duration-150 active:scale-[0.98] border border-brand-200 flex justify-center items-center shadow-xs">
                                 <i class="ph-bold ph-magnifying-glass mr-2 text-lg"></i> Cari Printer Bluetooth
                             </button>
                         </div>
                     </div>
 
-                    <div class="bg-white rounded-[2rem] p-6 sm:p-8 shadow-sm border border-slate-100 relative overflow-hidden">
-                        <div class="absolute top-0 right-0 w-32 h-32 bg-gradient-to-br from-amber-50 to-white rounded-bl-full -z-10 opacity-60"></div>
-                        
-                        <h3 class="text-lg font-bold text-slate-800 mb-6 flex items-center">
-                            <i class="ph-fill ph-receipt text-amber-500 mr-2 text-xl"></i> Ketentuan Struk
+                    <div class="bg-surface rounded-2xl p-6 sm:p-7 shadow-sm border border-line">
+                        <h3 class="text-lg font-bold text-ink mb-5 flex items-center">
+                            <i class="ph-fill ph-receipt text-brand-600 mr-2 text-xl"></i> Ketentuan Struk
                         </h3>
                         
                         <div class="space-y-4">
                             <div>
-                                <label class="block text-[0.6875rem] font-extrabold text-slate-500 mb-1.5 uppercase tracking-wide">Pesan / Syarat & Ketentuan di Bawah Struk</label>
-                                <textarea rows="4" v-model="formData.footerText" placeholder="Contoh:&#10;1. Cucian luntur bukan tanggung jawab kami.&#10;2. Terima kasih atas kunjungannya!" class="w-full px-4 py-3 rounded-xl bg-slate-50 border border-slate-200 focus:border-amber-400 focus:ring-2 focus:ring-amber-50 outline-none transition-all text-sm font-medium text-slate-700 resize-none leading-relaxed"></textarea>
-                                <p class="text-[0.6875rem] text-slate-400 font-medium mt-2 leading-relaxed">
+                                <label class="block text-[0.6875rem] font-extrabold text-muted mb-1.5 uppercase tracking-wide">Pesan / Syarat & Ketentuan di Bawah Struk</label>
+                                <textarea rows="4" v-model="formData.footerText" placeholder="Contoh:&#10;1. Cucian luntur bukan tanggung jawab kami.&#10;2. Terima kasih atas kunjungannya!" class="w-full px-4 py-3 rounded-xl bg-surface-subtle border border-line focus:border-brand-500 focus:ring-2 focus:ring-brand-100 outline-none transition-[border-color,box-shadow] duration-150 text-sm font-medium text-ink-body resize-none leading-relaxed"></textarea>
+                                <p class="text-xs text-muted font-medium mt-2 leading-relaxed">
                                     Teks ini akan dicetak otomatis di bagian paling bawah pada setiap struk pelanggan.
                                 </p>
                             </div>
@@ -348,31 +336,29 @@ const saveSettings = async () => {
                     </div>
 
                     <!-- Versi Aplikasi -->
-                    <div class="bg-white rounded-[2rem] p-6 sm:p-8 shadow-sm border border-slate-100 relative overflow-hidden">
-                        <div class="absolute top-0 right-0 w-32 h-32 bg-gradient-to-br from-teal-50 to-white rounded-bl-full -z-10 opacity-60"></div>
-
+                    <div class="bg-surface rounded-2xl p-6 sm:p-7 shadow-sm border border-line">
                         <div class="flex items-center justify-between gap-2 mb-5">
-                            <h3 class="text-lg font-bold text-slate-800 flex items-center">
-                                <i class="ph-fill ph-info text-teal-500 mr-2 text-xl"></i> Versi Aplikasi
+                            <h3 class="text-lg font-bold text-ink flex items-center">
+                                <i class="ph-fill ph-info text-brand-600 mr-2 text-xl"></i> Versi Aplikasi
                             </h3>
-                            <span class="px-2.5 py-1 rounded-full text-[0.625rem] font-extrabold uppercase tracking-wider bg-teal-50 text-teal-700 border border-teal-200">
+                            <span class="badge-chip badge-brand text-[0.625rem]">
                                 {{ appVersionInfo.platform }}
                             </span>
                         </div>
 
                         <div class="grid grid-cols-2 gap-3 text-sm">
-                            <div class="bg-slate-50 border border-slate-100 rounded-xl p-3">
-                                <p class="text-[0.625rem] font-extrabold text-slate-400 uppercase tracking-wider mb-1">Version Name</p>
-                                <p class="font-black text-slate-800 font-mono">v{{ appVersionInfo.versionName }}</p>
+                            <div class="bg-surface-subtle border border-line rounded-xl p-3">
+                                <p class="text-[0.6875rem] font-extrabold text-muted uppercase tracking-wider mb-1">Version Name</p>
+                                <p class="font-black text-ink font-mono num-tabular">v{{ appVersionInfo.versionName }}</p>
                             </div>
-                            <div class="bg-slate-50 border border-slate-100 rounded-xl p-3">
-                                <p class="text-[0.625rem] font-extrabold text-slate-400 uppercase tracking-wider mb-1">Version Code</p>
-                                <p class="font-black text-slate-800 font-mono">{{ appVersionInfo.versionCode }}</p>
+                            <div class="bg-surface-subtle border border-line rounded-xl p-3">
+                                <p class="text-[0.6875rem] font-extrabold text-muted uppercase tracking-wider mb-1">Version Code</p>
+                                <p class="font-black text-ink font-mono num-tabular">{{ appVersionInfo.versionCode }}</p>
                             </div>
-                            <div class="col-span-2 bg-slate-50 border border-slate-100 rounded-xl p-3">
-                                <p class="text-[0.625rem] font-extrabold text-slate-400 uppercase tracking-wider mb-1">Tanggal Build</p>
-                                <p class="font-bold text-slate-700 text-xs sm:text-sm">{{ appVersionInfo.buildDate }}</p>
-                                <p v-if="appVersionInfo.otaVersion" class="text-[0.6875rem] font-semibold text-teal-600 mt-1">
+                            <div class="col-span-2 bg-surface-subtle border border-line rounded-xl p-3">
+                                <p class="text-[0.6875rem] font-extrabold text-muted uppercase tracking-wider mb-1">Tanggal Build</p>
+                                <p class="font-bold text-ink-body text-xs sm:text-sm num-tabular">{{ appVersionInfo.buildDate }}</p>
+                                <p v-if="appVersionInfo.otaVersion" class="text-[0.6875rem] font-semibold text-brand-700 mt-1 num-tabular">
                                     OTA Terpasang: {{ appVersionInfo.otaVersion }}
                                 </p>
                             </div>
@@ -384,9 +370,9 @@ const saveSettings = async () => {
             <!-- Save Action -->
             <div class="flex justify-end pt-4 pb-12">
                 <button @click="saveSettings" :disabled="isSaving" :class="[
-                    'px-8 py-3.5 rounded-2xl font-black text-sm shadow-xl flex items-center justify-center transition-all active:scale-95',
-                    saveSuccess ? 'bg-green-500 hover:bg-green-600 text-white shadow-green-500/30' : 
-                    (isSaving ? 'bg-slate-300 text-slate-500 cursor-not-allowed shadow-none' : 'bg-gradient-to-r from-teal-400 to-teal-500 hover:from-teal-500 hover:to-teal-600 text-white shadow-teal-500/30')
+                    'min-h-[48px] px-8 py-3.5 rounded-xl font-black text-sm shadow-sm flex items-center justify-center transition-[background-color,transform] duration-150 ease-smooth active:scale-[0.98]',
+                    saveSuccess ? 'bg-success-700 hover:bg-success-800 text-white' : 
+                    (isSaving ? 'bg-line text-muted cursor-not-allowed shadow-none' : 'bg-brand-700 hover:bg-brand-800 text-white')
                 ]">
                     <template v-if="isSaving">
                         <i class="ph-bold ph-spinner animate-spin mr-2 text-xl"></i> MENYIMPAN...
@@ -404,9 +390,4 @@ const saveSettings = async () => {
 </template>
 
 <style scoped>
-.fade-in { animation: fadeIn 0.3s ease-out forwards; }
-@keyframes fadeIn {
-    from { opacity: 0; transform: translateY(10px); }
-    to { opacity: 1; transform: translateY(0); }
-}
 </style>

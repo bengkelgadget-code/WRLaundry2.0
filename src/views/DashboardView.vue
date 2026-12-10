@@ -298,145 +298,157 @@ const formatWaktu = (val) => {
 </script>
 
 <template>
-    <div class="fade-in p-4 sm:p-6 w-full h-full flex-1 flex flex-col overflow-y-auto min-h-0">
+    <div class="p-4 sm:p-6 w-full h-full flex-1 flex flex-col overflow-y-auto min-h-0">
         <!-- TOP KPI OVERVIEW CARDS (2 COLS ON MOBILE -> 2 ROWS TOTAL) -->
-        <div class="grid grid-cols-2 lg:grid-cols-4 gap-2.5 sm:gap-4 lg:gap-6 mb-5 sm:mb-8 shrink-0">
-            <div class="relative overflow-hidden rounded-2xl sm:rounded-3xl p-3 sm:p-5 lg:p-6 shadow-md sm:shadow-lg shadow-blue-500/20 bg-gradient-to-br from-cyan-400 to-blue-500 flex items-center text-white group hover:-translate-y-1 transition-transform duration-300">
-                <div class="absolute -right-4 -top-4 w-16 h-16 sm:w-24 sm:h-24 rounded-full bg-white/20 blur-[2px] group-hover:scale-110 transition-transform duration-500"></div>
-                <div class="absolute -bottom-6 -right-2 w-12 h-12 sm:w-16 sm:h-16 rounded-full bg-white/10 blur-[1px] group-hover:scale-125 transition-transform duration-500"></div>
-                <div class="relative z-10 w-9 h-9 sm:w-12 sm:h-12 lg:w-14 lg:h-14 rounded-xl sm:rounded-2xl bg-white/20 backdrop-blur-sm flex items-center justify-center text-xl sm:text-2xl lg:text-3xl mr-2.5 sm:mr-4 lg:mr-5 shadow-inner border border-white/10 shrink-0"><i class="ph-fill ph-download-simple text-white"></i></div>
-                <div class="relative z-10 min-w-0"><p class="text-[0.625rem] sm:text-[0.6875rem] font-extrabold text-blue-100 uppercase tracking-wider mb-0.5 sm:mb-1 truncate">Pesanan Hari Ini</p><h3 class="text-xl sm:text-2xl lg:text-3xl font-black leading-tight">{{ dashboardStats.masuk }}</h3></div>
+        <div class="grid grid-cols-2 lg:grid-cols-4 gap-2.5 sm:gap-4 lg:gap-5 mb-5 sm:mb-7 shrink-0">
+            <div class="rounded-2xl p-3.5 sm:p-5 bg-surface border border-line shadow-sm flex items-center">
+                <div class="w-10 h-10 sm:w-12 sm:h-12 rounded-xl bg-brand-50 border border-brand-200 text-brand-700 flex items-center justify-center text-xl sm:text-2xl mr-3 sm:mr-4 shrink-0">
+                    <i class="ph-fill ph-download-simple"></i>
+                </div>
+                <div class="min-w-0">
+                    <p class="text-[0.6875rem] font-extrabold text-muted uppercase tracking-wider mb-0.5 truncate">Pesanan Hari Ini</p>
+                    <h3 class="text-xl sm:text-2xl lg:text-3xl font-black text-ink leading-tight num-tabular">{{ dashboardStats.masuk }}</h3>
+                </div>
             </div>
-            <div class="relative overflow-hidden rounded-2xl sm:rounded-3xl p-3 sm:p-5 lg:p-6 shadow-md sm:shadow-lg shadow-orange-500/20 bg-gradient-to-br from-amber-400 to-orange-500 flex items-center text-white group hover:-translate-y-1 transition-transform duration-300">
-                <div class="absolute -right-4 -top-4 w-16 h-16 sm:w-24 sm:h-24 rounded-full bg-white/20 blur-[2px] group-hover:scale-110 transition-transform duration-500"></div>
-                <div class="absolute -bottom-6 -right-2 w-12 h-12 sm:w-16 sm:h-16 rounded-full bg-white/10 blur-[1px] group-hover:scale-125 transition-transform duration-500"></div>
-                <div class="relative z-10 w-9 h-9 sm:w-12 sm:h-12 lg:w-14 lg:h-14 rounded-xl sm:rounded-2xl bg-white/20 backdrop-blur-sm flex items-center justify-center text-xl sm:text-2xl lg:text-3xl mr-2.5 sm:mr-4 lg:mr-5 shadow-inner border border-white/10 shrink-0"><i class="ph-fill ph-spinner-gap animate-spin-slow text-white"></i></div>
-                <div class="relative z-10 min-w-0"><p class="text-[0.625rem] sm:text-[0.6875rem] font-extrabold text-orange-100 uppercase tracking-wider mb-0.5 sm:mb-1 truncate">Sedang Proses</p><h3 class="text-xl sm:text-2xl lg:text-3xl font-black leading-tight">{{ dashboardStats.proses }}</h3></div>
+            <div class="rounded-2xl p-3.5 sm:p-5 bg-surface border border-line shadow-sm flex items-center">
+                <div class="w-10 h-10 sm:w-12 sm:h-12 rounded-xl bg-warning-50 border border-warning-200 text-warning-800 flex items-center justify-center text-xl sm:text-2xl mr-3 sm:mr-4 shrink-0">
+                    <i class="ph-fill ph-spinner-gap animate-spin-slow"></i>
+                </div>
+                <div class="min-w-0">
+                    <p class="text-[0.6875rem] font-extrabold text-muted uppercase tracking-wider mb-0.5 truncate">Sedang Proses</p>
+                    <h3 class="text-xl sm:text-2xl lg:text-3xl font-black text-ink leading-tight num-tabular">{{ dashboardStats.proses }}</h3>
+                </div>
             </div>
-            <div class="relative overflow-hidden rounded-2xl sm:rounded-3xl p-3 sm:p-5 lg:p-6 shadow-md sm:shadow-lg shadow-teal-500/20 bg-gradient-to-br from-emerald-400 to-teal-500 flex items-center text-white group hover:-translate-y-1 transition-transform duration-300">
-                <div class="absolute -right-4 -top-4 w-16 h-16 sm:w-24 sm:h-24 rounded-full bg-white/20 blur-[2px] group-hover:scale-110 transition-transform duration-500"></div>
-                <div class="absolute -bottom-6 -right-2 w-12 h-12 sm:w-16 sm:h-16 rounded-full bg-white/10 blur-[1px] group-hover:scale-125 transition-transform duration-500"></div>
-                <div class="relative z-10 w-9 h-9 sm:w-12 sm:h-12 lg:w-14 lg:h-14 rounded-xl sm:rounded-2xl bg-white/20 backdrop-blur-sm flex items-center justify-center text-xl sm:text-2xl lg:text-3xl mr-2.5 sm:mr-4 lg:mr-5 shadow-inner border border-white/10 shrink-0"><i class="ph-fill ph-check-circle text-white"></i></div>
-                <div class="relative z-10 min-w-0"><p class="text-[0.625rem] sm:text-[0.6875rem] font-extrabold text-teal-100 uppercase tracking-wider mb-0.5 sm:mb-1 truncate">Selesai / Diambil</p><h3 class="text-xl sm:text-2xl lg:text-3xl font-black leading-tight">{{ dashboardStats.selesai }}</h3></div>
+            <div class="rounded-2xl p-3.5 sm:p-5 bg-surface border border-line shadow-sm flex items-center">
+                <div class="w-10 h-10 sm:w-12 sm:h-12 rounded-xl bg-success-50 border border-success-200 text-success-700 flex items-center justify-center text-xl sm:text-2xl mr-3 sm:mr-4 shrink-0">
+                    <i class="ph-fill ph-check-circle"></i>
+                </div>
+                <div class="min-w-0">
+                    <p class="text-[0.6875rem] font-extrabold text-muted uppercase tracking-wider mb-0.5 truncate">Selesai / Diambil</p>
+                    <h3 class="text-xl sm:text-2xl lg:text-3xl font-black text-ink leading-tight num-tabular">{{ dashboardStats.selesai }}</h3>
+                </div>
             </div>
-            <div class="relative overflow-hidden rounded-2xl sm:rounded-3xl p-3 sm:p-5 lg:p-6 shadow-md sm:shadow-lg shadow-indigo-500/20 bg-gradient-to-br from-purple-400 to-indigo-500 flex items-center text-white group hover:-translate-y-1 transition-transform duration-300">
-                <div class="absolute -right-4 -top-4 w-16 h-16 sm:w-24 sm:h-24 rounded-full bg-white/20 blur-[2px] group-hover:scale-110 transition-transform duration-500"></div>
-                <div class="absolute -bottom-6 -right-2 w-12 h-12 sm:w-16 sm:h-16 rounded-full bg-white/10 blur-[1px] group-hover:scale-125 transition-transform duration-500"></div>
-                <div class="relative z-10 w-9 h-9 sm:w-12 sm:h-12 lg:w-14 lg:h-14 rounded-xl sm:rounded-2xl bg-white/20 backdrop-blur-sm flex items-center justify-center text-xl sm:text-2xl lg:text-3xl mr-2.5 sm:mr-4 lg:mr-5 shadow-inner border border-white/10 shrink-0"><i class="ph-fill ph-wallet text-white"></i></div>
-                <div class="relative z-10 overflow-hidden min-w-0 w-full"><p class="text-[0.625rem] sm:text-[0.6875rem] font-extrabold text-indigo-100 uppercase tracking-wider mb-0.5 sm:mb-1 truncate">Omzet Lunas Hari Ini</p><h3 class="text-base sm:text-2xl lg:text-3xl font-black truncate leading-tight">{{ formatRupiah(dashboardStats.pendapatan) }}</h3><p class="text-[0.5625rem] text-indigo-100/90 font-semibold truncate">Hanya transaksi Lunas</p></div>
+            <div class="rounded-2xl p-3.5 sm:p-5 bg-brand-700 border border-brand-800 shadow-sm flex items-center text-white">
+                <div class="w-10 h-10 sm:w-12 sm:h-12 rounded-xl bg-brand-800 border border-brand-600 text-white flex items-center justify-center text-xl sm:text-2xl mr-3 sm:mr-4 shrink-0">
+                    <i class="ph-fill ph-wallet"></i>
+                </div>
+                <div class="overflow-hidden min-w-0 w-full">
+                    <p class="text-[0.6875rem] font-extrabold text-brand-50 uppercase tracking-wider mb-0.5 truncate">Omzet Lunas Hari Ini</p>
+                    <h3 class="text-base sm:text-xl lg:text-2xl font-black truncate leading-tight num-tabular text-white">{{ formatRupiah(dashboardStats.pendapatan) }}</h3>
+                    <p class="text-[0.625rem] text-brand-50 font-semibold truncate">Hanya transaksi Lunas</p>
+                </div>
             </div>
         </div>
 
         <!-- DP MASUK, PIUTANG & TRANSAKSI BATAL HARI INI (TERPISAH DARI OMZET LUNAS) -->
-        <div class="grid grid-cols-2 lg:grid-cols-3 gap-2.5 sm:gap-4 mb-5 sm:mb-8 shrink-0">
-            <div class="bg-sky-50/90 border border-sky-200 rounded-2xl p-3 sm:px-5 sm:py-3.5 flex items-center justify-between gap-2 shadow-2xs">
+        <div class="grid grid-cols-2 lg:grid-cols-3 gap-2.5 sm:gap-4 mb-5 sm:mb-7 shrink-0">
+            <div class="bg-surface border border-line rounded-2xl p-3 sm:px-5 sm:py-3.5 flex items-center justify-between gap-2 shadow-xs">
                 <div class="min-w-0">
-                    <p class="text-[0.625rem] sm:text-xs font-black uppercase tracking-wider text-sky-700 truncate">DP Masuk Hari Ini</p>
-                    <p class="text-sm sm:text-lg font-black text-sky-900 truncate">{{ formatRupiah(dashboardStats.dpMasuk) }}</p>
-                    <p class="text-[0.5625rem] sm:text-[0.625rem] text-sky-700/80 font-semibold truncate">Uang muka diterima (belum lunas)</p>
+                    <p class="text-[0.6875rem] font-extrabold uppercase tracking-wider text-info-700 truncate">DP Masuk Hari Ini</p>
+                    <p class="text-sm sm:text-lg font-black text-ink truncate num-tabular">{{ formatRupiah(dashboardStats.dpMasuk) }}</p>
+                    <p class="text-[0.625rem] text-muted font-semibold truncate">Uang muka diterima (belum lunas)</p>
                 </div>
-                <div class="w-8 h-8 sm:w-10 sm:h-10 rounded-xl bg-sky-100 text-sky-700 flex items-center justify-center shrink-0">
+                <div class="w-9 h-9 sm:w-10 sm:h-10 rounded-xl bg-info-50 border border-info-200 text-info-700 flex items-center justify-center shrink-0">
                     <i class="ph-bold ph-money text-lg"></i>
                 </div>
             </div>
-            <div class="bg-amber-50/90 border border-amber-200 rounded-2xl p-3 sm:px-5 sm:py-3.5 flex items-center justify-between gap-2 shadow-2xs">
+            <div class="bg-surface border border-line rounded-2xl p-3 sm:px-5 sm:py-3.5 flex items-center justify-between gap-2 shadow-xs">
                 <div class="min-w-0">
-                    <p class="text-[0.625rem] sm:text-xs font-black uppercase tracking-wider text-amber-700 truncate">Piutang Hari Ini</p>
-                    <p class="text-sm sm:text-lg font-black text-amber-900 truncate">{{ formatRupiah(dashboardStats.piutang) }}</p>
-                    <p class="text-[0.5625rem] sm:text-[0.625rem] text-amber-700/80 font-semibold truncate">Belum Lunas & sisa tagihan DP</p>
+                    <p class="text-[0.6875rem] font-extrabold uppercase tracking-wider text-warning-800 truncate">Piutang Hari Ini</p>
+                    <p class="text-sm sm:text-lg font-black text-ink truncate num-tabular">{{ formatRupiah(dashboardStats.piutang) }}</p>
+                    <p class="text-[0.625rem] text-muted font-semibold truncate">Belum Lunas & sisa tagihan DP</p>
                 </div>
-                <div class="w-8 h-8 sm:w-10 sm:h-10 rounded-xl bg-amber-100 text-amber-700 flex items-center justify-center shrink-0">
+                <div class="w-9 h-9 sm:w-10 sm:h-10 rounded-xl bg-warning-50 border border-warning-200 text-warning-800 flex items-center justify-center shrink-0">
                     <i class="ph-bold ph-hand-coins text-lg"></i>
                 </div>
             </div>
-            <div class="col-span-2 lg:col-span-1 bg-rose-50/90 border border-rose-200 rounded-2xl p-3 sm:px-5 sm:py-3.5 flex items-center justify-between gap-2 shadow-2xs">
+            <div class="col-span-2 lg:col-span-1 bg-surface border border-line rounded-2xl p-3 sm:px-5 sm:py-3.5 flex items-center justify-between gap-2 shadow-xs">
                 <div class="min-w-0">
-                    <p class="text-[0.625rem] sm:text-xs font-black uppercase tracking-wider text-rose-700 truncate">Dibatalkan (Hari Ini / Total)</p>
-                    <p class="text-sm sm:text-lg font-black text-rose-900 truncate">{{ dashboardStats.batal }} / {{ dashboardStats.batalTotal }} Pesanan</p>
-                    <p class="text-[0.5625rem] sm:text-[0.625rem] text-rose-700/80 font-semibold truncate">Dikecualikan dari omzet & piutang</p>
+                    <p class="text-[0.6875rem] font-extrabold uppercase tracking-wider text-danger-700 truncate">Dibatalkan (Hari Ini / Total)</p>
+                    <p class="text-sm sm:text-lg font-black text-ink truncate num-tabular">{{ dashboardStats.batal }} / {{ dashboardStats.batalTotal }} Pesanan</p>
+                    <p class="text-[0.625rem] text-muted font-semibold truncate">Dikecualikan dari omzet & piutang</p>
                 </div>
-                <div class="w-8 h-8 sm:w-10 sm:h-10 rounded-xl bg-rose-100 text-rose-700 flex items-center justify-center shrink-0">
+                <div class="w-9 h-9 sm:w-10 sm:h-10 rounded-xl bg-danger-50 border border-danger-200 text-danger-700 flex items-center justify-center shrink-0">
                     <i class="ph-bold ph-prohibit text-lg"></i>
                 </div>
             </div>
         </div>
 
         <!-- INDIKATOR KELENGKAPAN PERIODE / ANTREAN -->
-        <div v-if="store.isLoadingPeriodCoverage || store.pendingSyncCount > 0 || store.periodCoverageNotice" class="mb-4 px-4 py-2.5 rounded-2xl bg-slate-100 border border-slate-200 text-slate-700 flex flex-wrap items-center justify-between gap-2 text-xs font-bold shrink-0">
+        <div v-if="store.isLoadingPeriodCoverage || store.pendingSyncCount > 0 || store.periodCoverageNotice" class="mb-5 px-4 py-2.5 rounded-2xl bg-surface-muted border border-line text-ink-body flex flex-wrap items-center justify-between gap-2 text-xs font-bold shrink-0">
             <div class="flex items-center gap-2 min-w-0">
-                <i v-if="store.isLoadingPeriodCoverage" class="ph-bold ph-spinner animate-spin text-teal-600 text-base shrink-0"></i>
-                <i v-else class="ph-bold ph-info text-sky-600 text-base shrink-0"></i>
-                <span class="truncate">
+                <i v-if="store.isLoadingPeriodCoverage" class="ph-bold ph-spinner animate-spin text-brand-700 text-base shrink-0"></i>
+                <i v-else class="ph-bold ph-info text-info-700 text-base shrink-0"></i>
+                <span class="truncate num-tabular">
                     <template v-if="store.isLoadingPeriodCoverage">Melengkapi seluruh transaksi pada periode terpilih...</template>
                     <template v-else-if="store.pendingSyncCount > 0">{{ store.pendingSyncCount }} transaksi lokal menunggu sinkronisasi ke server</template>
                     <template v-else>{{ store.periodCoverageNotice }}</template>
                 </span>
             </div>
-            <button v-if="store.pendingSyncCount > 0 && !store.isLoadingPeriodCoverage" @click="store.flushSyncQueue(true)" :disabled="store.isFlushingSyncQueue" class="px-3 py-1 rounded-xl bg-amber-600 hover:bg-amber-700 text-white font-bold text-[11px] shrink-0 active:scale-95 transition disabled:opacity-60">
+            <button v-if="store.pendingSyncCount > 0 && !store.isLoadingPeriodCoverage" @click="store.flushSyncQueue(true)" :disabled="store.isFlushingSyncQueue" class="min-h-[44px] px-3.5 py-2 rounded-xl bg-warning-700 hover:bg-warning-800 text-white font-bold text-xs shrink-0 active:scale-[0.98] transition-[background-color,transform] duration-150 disabled:opacity-60">
                 {{ store.isFlushingSyncQueue ? 'Menyinkronkan...' : 'Sinkronkan sekarang' }}
             </button>
         </div>
 
         <!-- NEW SECTION: LAPORAN LAUNDRY MASUK (KG) & PENDAPATAN -->
-        <div class="mb-5 sm:mb-8 shrink-0">
+        <div class="mb-5 sm:mb-7 shrink-0">
             <div class="flex flex-col sm:flex-row justify-between sm:items-end gap-1.5 sm:gap-2 mb-3 sm:mb-4">
                 <div>
-                    <h2 class="text-base sm:text-xl font-black text-slate-800 flex items-center gap-2 sm:gap-2.5">
-                        <span class="w-2 sm:w-2.5 h-5 sm:h-7 bg-gradient-to-b from-emerald-500 via-teal-500 to-blue-600 rounded-full inline-block shadow-sm"></span>
+                    <h2 class="text-base sm:text-xl font-black text-ink flex items-center gap-2 sm:gap-2.5">
+                        <span class="w-1.5 sm:w-2 h-5 sm:h-6 bg-brand-600 rounded-full inline-block"></span>
                         Laporan Beban Masuk (KG) & Omzet Pendapatan
                     </h2>
-                    <p class="text-[0.6875rem] sm:text-xs font-semibold text-slate-500 mt-0.5 sm:mt-1 ml-4 sm:ml-5">Pantau performa beban cucian dan total pendapatan secara real-time untuk Harian, Mingguan, dan Bulanan</p>
+                    <p class="text-[0.6875rem] sm:text-xs font-semibold text-muted mt-0.5 sm:mt-1 ml-3.5 sm:ml-4.5">Pantau performa beban cucian dan total pendapatan secara real-time untuk Harian, Mingguan, dan Bulanan</p>
                 </div>
             </div>
 
-            <div class="grid grid-cols-1 md:grid-cols-3 gap-3.5 sm:gap-6">
+            <div class="grid grid-cols-1 md:grid-cols-3 gap-3.5 sm:gap-5">
                 <!-- CARD 1: HARIAN -->
-                <div class="bg-white rounded-2xl sm:rounded-3xl p-3.5 sm:p-5 lg:p-6 shadow-sm border border-slate-200/80 hover:shadow-lg hover:border-emerald-400 transition-all duration-300 relative overflow-hidden group flex flex-col justify-between">
-                    <div class="absolute top-0 right-0 w-32 h-32 sm:w-40 sm:h-40 bg-gradient-to-bl from-emerald-500/15 via-teal-500/5 to-transparent rounded-bl-[100px] sm:rounded-bl-[120px] pointer-events-none group-hover:scale-110 transition-transform duration-500"></div>
+                <div class="ui-card p-4 sm:p-5 hover:border-brand-300 transition-[border-color] duration-150 flex flex-col justify-between">
                     <div>
                         <!-- Header -->
-                        <div class="flex items-center justify-between mb-3 sm:mb-5">
+                        <div class="flex items-center justify-between mb-3.5 sm:mb-4 gap-2">
                             <div class="flex items-center gap-2.5 sm:gap-3">
-                                <div class="w-9 h-9 sm:w-12 sm:h-12 rounded-xl sm:rounded-2xl bg-gradient-to-br from-emerald-100 to-teal-100 text-emerald-600 flex items-center justify-center text-xl sm:text-2xl shadow-inner border border-emerald-200/60">
+                                <div class="w-10 h-10 sm:w-11 sm:h-11 rounded-xl bg-brand-50 border border-brand-200 text-brand-700 flex items-center justify-center text-xl">
                                     <i class="ph-bold ph-sun"></i>
                                 </div>
                                 <div>
-                                    <span class="inline-block px-2 sm:px-2.5 py-0.5 rounded-full text-[0.6rem] sm:text-[0.65rem] font-black tracking-wider uppercase bg-emerald-100 text-emerald-700 mb-0.5">Harian</span>
-                                    <h4 class="text-xs sm:text-sm font-extrabold text-slate-700">Hari Ini</h4>
+                                    <span class="badge-chip badge-success text-[0.625rem] mb-0.5">Harian</span>
+                                    <h4 class="text-xs sm:text-sm font-extrabold text-ink">Hari Ini</h4>
                                 </div>
                             </div>
-                            <span class="text-[0.65rem] sm:text-xs font-bold text-slate-600 bg-slate-100 px-2 sm:px-3 py-1 sm:py-1.5 rounded-lg sm:rounded-xl border border-slate-200/60 shadow-2xs">{{ new Date().toLocaleDateString('id-ID', { day: '2-digit', month: 'short', year: 'numeric' }) }}</span>
+                            <span class="text-[0.6875rem] font-bold text-muted bg-surface-subtle px-2.5 py-1 rounded-lg border border-line num-tabular">{{ new Date().toLocaleDateString('id-ID', { day: '2-digit', month: 'short', year: 'numeric' }) }}</span>
                         </div>
 
                         <!-- Dual Hero Metrics -->
-                        <div class="space-y-2 sm:space-y-3 my-2 sm:my-3">
+                        <div class="space-y-2.5 sm:space-y-3 my-2">
                             <!-- Metric 1: Beban Laundry -->
-                            <div class="bg-gradient-to-r from-emerald-50/80 to-teal-50/40 p-2.5 sm:p-4 rounded-xl sm:rounded-2xl border border-emerald-200/60 flex items-center justify-between shadow-2xs">
+                            <div class="report-metric">
                                 <div>
-                                    <p class="text-[0.625rem] sm:text-[0.6875rem] font-black uppercase tracking-wider text-emerald-700 mb-0.5 sm:mb-1 flex items-center gap-1 sm:gap-1.5">
-                                        <i class="ph-bold ph-scales text-xs sm:text-sm text-emerald-600"></i> Beban Laundry Masuk
+                                    <p class="text-[0.6875rem] font-extrabold uppercase tracking-wider text-muted mb-1 flex items-center gap-1.5">
+                                        <i class="ph-bold ph-scales text-sm text-brand-600"></i> Beban Laundry Masuk
                                     </p>
-                                    <div class="flex items-baseline gap-1.5 sm:gap-2">
-                                        <span class="text-2xl sm:text-3xl lg:text-4xl font-black text-slate-800 tracking-tight leading-none">{{ laporanKg.harian.kg }}</span>
-                                        <span class="text-xs sm:text-sm font-black text-emerald-700 uppercase bg-emerald-100 px-1.5 sm:px-2 py-0.5 rounded-md border border-emerald-300/50">KG</span>
+                                    <div class="flex items-baseline gap-2">
+                                        <span class="text-2xl sm:text-3xl font-black text-ink tracking-tight leading-none num-tabular">{{ laporanKg.harian.kg }}</span>
+                                        <span class="text-xs font-black text-brand-700 uppercase bg-brand-50 px-2 py-0.5 rounded-md border border-brand-200">KG</span>
                                     </div>
                                 </div>
-                                <div class="w-8 h-8 sm:w-11 sm:h-11 rounded-lg sm:rounded-xl bg-white text-emerald-600 shadow-sm flex items-center justify-center text-lg sm:text-2xl border border-emerald-100 shrink-0">
+                                <div class="w-10 h-10 rounded-xl bg-surface text-brand-600 shadow-xs flex items-center justify-center text-xl border border-line shrink-0">
                                     <i class="ph-fill ph-barbell"></i>
                                 </div>
                             </div>
 
                             <!-- Metric 2: Total Pendapatan -->
-                            <div class="bg-gradient-to-br from-emerald-500 to-teal-600 p-2.5 sm:p-4 px-3 sm:px-5 rounded-xl sm:rounded-2xl shadow-md shadow-emerald-500/20 text-white flex items-center justify-between group-hover:shadow-lg transition-shadow">
-                                <div class="overflow-hidden w-full mr-2 sm:mr-3">
-                                    <p class="text-[0.625rem] sm:text-[0.6875rem] font-black uppercase tracking-wider text-emerald-100 mb-0.5 sm:mb-1 flex items-center gap-1 sm:gap-1.5">
-                                        <i class="ph-bold ph-wallet text-xs sm:text-sm text-white"></i> Omzet Lunas (Hanya Lunas)
+                            <div class="report-hero">
+                                <div class="overflow-hidden w-full mr-3">
+                                    <p class="text-[0.6875rem] font-extrabold uppercase tracking-wider text-brand-50 mb-1 flex items-center gap-1.5">
+                                        <i class="ph-bold ph-wallet text-sm text-white"></i> Omzet Lunas (Hanya Lunas)
                                     </p>
-                                    <div class="text-lg sm:text-2xl lg:text-3xl font-black truncate text-white tracking-tight leading-tight">
+                                    <div class="text-lg sm:text-2xl font-black truncate text-white tracking-tight leading-tight num-tabular">
                                         {{ formatRupiah(laporanKg.harian.pendapatan) }}
                                     </div>
                                 </div>
-                                <div class="w-8 h-8 sm:w-11 sm:h-11 rounded-lg sm:rounded-xl bg-white/20 backdrop-blur-md text-white shrink-0 flex items-center justify-center text-lg sm:text-2xl border border-white/30 shadow-inner">
+                                <div class="w-10 h-10 rounded-xl bg-brand-800 text-white shrink-0 flex items-center justify-center text-xl border border-brand-600">
                                     <i class="ph-fill ph-coins"></i>
                                 </div>
                             </div>
@@ -444,70 +456,69 @@ const formatWaktu = (val) => {
                     </div>
 
                     <!-- Footer Details -->
-                    <div class="mt-2.5 sm:mt-4 pt-2.5 sm:pt-3.5 border-t border-slate-100 flex flex-wrap items-center justify-between gap-1.5 text-[0.6875rem] sm:text-xs font-bold text-slate-500">
-                        <span class="flex items-center gap-1 sm:gap-1.5 bg-slate-50 px-2 sm:px-2.5 py-1 sm:py-1.5 rounded-lg sm:rounded-xl border border-slate-100 text-slate-700">
-                            <i class="ph-fill ph-receipt text-emerald-500 text-xs sm:text-sm"></i>
-                            Volume: <strong class="text-slate-900 font-black">{{ laporanKg.harian.trx }} Pesanan</strong>
+                    <div class="mt-3 pt-3 border-t border-line flex flex-wrap items-center justify-between gap-2 text-xs font-bold text-muted">
+                        <span class="flex items-center gap-1.5 bg-surface-subtle px-2.5 py-1 rounded-lg border border-line text-ink-body num-tabular">
+                            <i class="ph-fill ph-receipt text-brand-600 text-sm"></i>
+                            Volume: <strong class="text-ink font-black">{{ laporanKg.harian.trx }} Pesanan</strong>
                         </span>
-                        <span v-if="laporanKg.harian.dpMasuk > 0" class="text-[0.625rem] sm:text-[0.7rem] bg-sky-50 text-sky-800 font-black px-2 sm:px-2.5 py-0.5 sm:py-1 rounded-lg sm:rounded-xl border border-sky-200/80">
+                        <span v-if="laporanKg.harian.dpMasuk > 0" class="badge-chip badge-info num-tabular">
                             DP Masuk: {{ formatRupiah(laporanKg.harian.dpMasuk) }}
                         </span>
-                        <span class="text-[0.625rem] sm:text-[0.7rem] bg-amber-50 text-amber-800 font-black px-2 sm:px-2.5 py-0.5 sm:py-1 rounded-lg sm:rounded-xl border border-amber-200/80">
+                        <span class="badge-chip badge-warning num-tabular">
                             Piutang: {{ formatRupiah(laporanKg.harian.piutang) }}
                         </span>
-                        <span v-if="laporanKg.harian.batal > 0" class="text-[0.625rem] sm:text-[0.7rem] bg-rose-50 text-rose-700 font-black px-2 py-0.5 rounded-lg border border-rose-200">
+                        <span v-if="laporanKg.harian.batal > 0" class="badge-chip badge-danger num-tabular">
                             Batal: {{ laporanKg.harian.batal }}
                         </span>
                     </div>
                 </div>
 
                 <!-- CARD 2: MINGGUAN -->
-                <div class="bg-white rounded-2xl sm:rounded-3xl p-3.5 sm:p-5 lg:p-6 shadow-sm border border-slate-200/80 hover:shadow-lg hover:border-blue-400 transition-all duration-300 relative overflow-hidden group flex flex-col justify-between">
-                    <div class="absolute top-0 right-0 w-32 h-32 sm:w-40 sm:h-40 bg-gradient-to-bl from-blue-500/15 via-cyan-500/5 to-transparent rounded-bl-[100px] sm:rounded-bl-[120px] pointer-events-none group-hover:scale-110 transition-transform duration-500"></div>
+                <div class="ui-card p-4 sm:p-5 hover:border-brand-300 transition-[border-color] duration-150 flex flex-col justify-between">
                     <div>
                         <!-- Header -->
-                        <div class="flex items-center justify-between mb-3 sm:mb-5">
+                        <div class="flex items-center justify-between mb-3.5 sm:mb-4 gap-2">
                             <div class="flex items-center gap-2.5 sm:gap-3">
-                                <div class="w-9 h-9 sm:w-12 sm:h-12 rounded-xl sm:rounded-2xl bg-gradient-to-br from-blue-100 to-cyan-100 text-blue-600 flex items-center justify-center text-xl sm:text-2xl shadow-inner border border-blue-200/60">
+                                <div class="w-10 h-10 sm:w-11 sm:h-11 rounded-xl bg-info-50 border border-info-200 text-info-700 flex items-center justify-center text-xl">
                                     <i class="ph-bold ph-calendar-check"></i>
                                 </div>
                                 <div>
-                                    <span class="inline-block px-2 sm:px-2.5 py-0.5 rounded-full text-[0.6rem] sm:text-[0.65rem] font-black tracking-wider uppercase bg-blue-100 text-blue-700 mb-0.5">Mingguan</span>
-                                    <h4 class="text-xs sm:text-sm font-extrabold text-slate-700">7 Hari Terakhir</h4>
+                                    <span class="badge-chip badge-info text-[0.625rem] mb-0.5">Mingguan</span>
+                                    <h4 class="text-xs sm:text-sm font-extrabold text-ink">7 Hari Terakhir</h4>
                                 </div>
                             </div>
-                            <span class="text-[0.65rem] sm:text-xs font-bold text-blue-700 bg-blue-50/90 px-2 sm:px-3 py-1 sm:py-1.5 rounded-lg sm:rounded-xl border border-blue-200/60 shadow-2xs">{{ laporanKg.mingguan.startDateStr }} - {{ laporanKg.mingguan.endDateStr }}</span>
+                            <span class="text-[0.6875rem] font-bold text-info-700 bg-info-50 px-2.5 py-1 rounded-lg border border-info-200 num-tabular">{{ laporanKg.mingguan.startDateStr }} - {{ laporanKg.mingguan.endDateStr }}</span>
                         </div>
 
                         <!-- Dual Hero Metrics -->
-                        <div class="space-y-2 sm:space-y-3 my-2 sm:my-3">
+                        <div class="space-y-2.5 sm:space-y-3 my-2">
                             <!-- Metric 1: Beban Laundry -->
-                            <div class="bg-gradient-to-r from-blue-50/80 to-cyan-50/40 p-2.5 sm:p-4 rounded-xl sm:rounded-2xl border border-blue-200/60 flex items-center justify-between shadow-2xs">
+                            <div class="report-metric">
                                 <div>
-                                    <p class="text-[0.625rem] sm:text-[0.6875rem] font-black uppercase tracking-wider text-blue-700 mb-0.5 sm:mb-1 flex items-center gap-1 sm:gap-1.5">
-                                        <i class="ph-bold ph-scales text-xs sm:text-sm text-blue-600"></i> Beban Laundry Masuk
+                                    <p class="text-[0.6875rem] font-extrabold uppercase tracking-wider text-muted mb-1 flex items-center gap-1.5">
+                                        <i class="ph-bold ph-scales text-sm text-brand-600"></i> Beban Laundry Masuk
                                     </p>
-                                    <div class="flex items-baseline gap-1.5 sm:gap-2">
-                                        <span class="text-2xl sm:text-3xl lg:text-4xl font-black text-slate-800 tracking-tight leading-none">{{ laporanKg.mingguan.kg }}</span>
-                                        <span class="text-xs sm:text-sm font-black text-blue-700 uppercase bg-blue-100 px-1.5 sm:px-2 py-0.5 rounded-md border border-blue-300/50">KG</span>
+                                    <div class="flex items-baseline gap-2">
+                                        <span class="text-2xl sm:text-3xl font-black text-ink tracking-tight leading-none num-tabular">{{ laporanKg.mingguan.kg }}</span>
+                                        <span class="text-xs font-black text-brand-700 uppercase bg-brand-50 px-2 py-0.5 rounded-md border border-brand-200">KG</span>
                                     </div>
                                 </div>
-                                <div class="w-8 h-8 sm:w-11 sm:h-11 rounded-lg sm:rounded-xl bg-white text-blue-600 shadow-sm flex items-center justify-center text-lg sm:text-2xl border border-blue-100 shrink-0">
+                                <div class="w-10 h-10 rounded-xl bg-surface text-brand-600 shadow-xs flex items-center justify-center text-xl border border-line shrink-0">
                                     <i class="ph-fill ph-barbell"></i>
                                 </div>
                             </div>
 
                             <!-- Metric 2: Total Pendapatan -->
-                            <div class="bg-gradient-to-br from-blue-500 to-cyan-600 p-2.5 sm:p-4 px-3 sm:px-5 rounded-xl sm:rounded-2xl shadow-md shadow-blue-500/20 text-white flex items-center justify-between group-hover:shadow-lg transition-shadow">
-                                <div class="overflow-hidden w-full mr-2 sm:mr-3">
-                                    <p class="text-[0.625rem] sm:text-[0.6875rem] font-black uppercase tracking-wider text-blue-100 mb-0.5 sm:mb-1 flex items-center gap-1 sm:gap-1.5">
-                                        <i class="ph-bold ph-wallet text-xs sm:text-sm text-white"></i> Omzet Lunas (Hanya Lunas)
+                            <div class="report-hero">
+                                <div class="overflow-hidden w-full mr-3">
+                                    <p class="text-[0.6875rem] font-extrabold uppercase tracking-wider text-brand-50 mb-1 flex items-center gap-1.5">
+                                        <i class="ph-bold ph-wallet text-sm text-white"></i> Omzet Lunas (Hanya Lunas)
                                     </p>
-                                    <div class="text-lg sm:text-2xl lg:text-3xl font-black truncate text-white tracking-tight leading-tight">
+                                    <div class="text-lg sm:text-2xl font-black truncate text-white tracking-tight leading-tight num-tabular">
                                         {{ formatRupiah(laporanKg.mingguan.pendapatan) }}
                                     </div>
                                 </div>
-                                <div class="w-8 h-8 sm:w-11 sm:h-11 rounded-lg sm:rounded-xl bg-white/20 backdrop-blur-md text-white shrink-0 flex items-center justify-center text-lg sm:text-2xl border border-white/30 shadow-inner">
+                                <div class="w-10 h-10 rounded-xl bg-brand-800 text-white shrink-0 flex items-center justify-center text-xl border border-brand-600">
                                     <i class="ph-fill ph-coins"></i>
                                 </div>
                             </div>
@@ -515,77 +526,76 @@ const formatWaktu = (val) => {
                     </div>
 
                     <!-- Footer Details -->
-                    <div class="mt-2.5 sm:mt-4 pt-2.5 sm:pt-3.5 border-t border-slate-100 flex flex-wrap items-center justify-between gap-1.5 text-[0.6875rem] sm:text-xs font-bold text-slate-500">
-                        <span class="flex items-center gap-1 sm:gap-1.5 bg-slate-50 px-2 sm:px-2.5 py-1 sm:py-1.5 rounded-lg sm:rounded-xl border border-slate-100 text-slate-700">
-                            <i class="ph-fill ph-receipt text-blue-500 text-xs sm:text-sm"></i>
-                            Volume: <strong class="text-slate-900 font-black">{{ laporanKg.mingguan.trx }} Pesanan</strong>
+                    <div class="mt-3 pt-3 border-t border-line flex flex-wrap items-center justify-between gap-2 text-xs font-bold text-muted">
+                        <span class="flex items-center gap-1.5 bg-surface-subtle px-2.5 py-1 rounded-lg border border-line text-ink-body num-tabular">
+                            <i class="ph-fill ph-receipt text-brand-600 text-sm"></i>
+                            Volume: <strong class="text-ink font-black">{{ laporanKg.mingguan.trx }} Pesanan</strong>
                         </span>
-                        <span v-if="laporanKg.mingguan.dpMasuk > 0" class="text-[0.625rem] sm:text-[0.7rem] bg-sky-50 text-sky-800 font-black px-2 sm:px-2.5 py-0.5 sm:py-1 rounded-lg sm:rounded-xl border border-sky-200/80">
+                        <span v-if="laporanKg.mingguan.dpMasuk > 0" class="badge-chip badge-info num-tabular">
                             DP Masuk: {{ formatRupiah(laporanKg.mingguan.dpMasuk) }}
                         </span>
-                        <span class="text-[0.625rem] sm:text-[0.7rem] bg-amber-50 text-amber-800 font-black px-2 sm:px-2.5 py-0.5 sm:py-1 rounded-lg sm:rounded-xl border border-amber-200/80">
+                        <span class="badge-chip badge-warning num-tabular">
                             Piutang: {{ formatRupiah(laporanKg.mingguan.piutang) }}
                         </span>
-                        <span v-if="laporanKg.mingguan.batal > 0" class="text-[0.625rem] sm:text-[0.7rem] bg-rose-50 text-rose-700 font-black px-2 py-0.5 rounded-lg border border-rose-200">
+                        <span v-if="laporanKg.mingguan.batal > 0" class="badge-chip badge-danger num-tabular">
                             Batal: {{ laporanKg.mingguan.batal }}
                         </span>
                     </div>
                 </div>
 
                 <!-- CARD 3: BULANAN DENGAN FILTER -->
-                <div class="bg-white rounded-2xl sm:rounded-3xl p-3.5 sm:p-5 lg:p-6 shadow-sm border border-slate-200/80 hover:shadow-lg hover:border-purple-400 transition-all duration-300 relative overflow-hidden group flex flex-col justify-between">
-                    <div class="absolute top-0 right-0 w-32 h-32 sm:w-40 sm:h-40 bg-gradient-to-bl from-purple-500/15 via-fuchsia-500/5 to-transparent rounded-bl-[100px] sm:rounded-bl-[120px] pointer-events-none group-hover:scale-110 transition-transform duration-500"></div>
+                <div class="ui-card p-4 sm:p-5 hover:border-brand-300 transition-[border-color] duration-150 flex flex-col justify-between">
                     <div>
                         <!-- Header & Month Filter -->
-                        <div class="flex items-center justify-between gap-2 mb-3 sm:mb-5">
+                        <div class="flex items-center justify-between gap-2 mb-3.5 sm:mb-4">
                             <div class="flex items-center gap-2.5 sm:gap-3 shrink-0">
-                                <div class="w-9 h-9 sm:w-12 sm:h-12 rounded-xl sm:rounded-2xl bg-gradient-to-br from-purple-100 to-fuchsia-100 text-purple-600 flex items-center justify-center text-xl sm:text-2xl shadow-inner border border-purple-200/60">
+                                <div class="w-10 h-10 sm:w-11 sm:h-11 rounded-xl bg-brand-50 border border-brand-200 text-brand-700 flex items-center justify-center text-xl">
                                     <i class="ph-bold ph-chart-bar"></i>
                                 </div>
                                 <div>
-                                    <span class="inline-block px-2 sm:px-2.5 py-0.5 rounded-full text-[0.6rem] sm:text-[0.65rem] font-black tracking-wider uppercase bg-purple-100 text-purple-700 mb-0.5">Bulanan</span>
-                                    <h4 class="text-xs sm:text-sm font-extrabold text-slate-700">Filter Bulan</h4>
+                                    <span class="badge-chip badge-brand text-[0.625rem] mb-0.5">Bulanan</span>
+                                    <h4 class="text-xs sm:text-sm font-extrabold text-ink">Filter Bulan</h4>
                                 </div>
                             </div>
                             <div class="relative flex items-center z-10">
                                 <input 
                                     type="month" 
                                     v-model="selectedMonth" 
-                                    class="bg-purple-50 hover:bg-purple-100/80 focus:bg-white text-purple-700 text-[0.65rem] sm:text-xs font-black px-2 sm:px-3 py-1 sm:py-1.5 rounded-lg sm:rounded-xl border border-purple-200 focus:border-purple-600 focus:ring-2 focus:ring-purple-200 transition-all outline-none shadow-2xs cursor-pointer"
+                                    class="min-h-[44px] bg-surface-subtle hover:bg-surface focus:bg-surface text-ink text-xs font-extrabold px-2.5 py-1.5 rounded-xl border border-line focus:border-brand-500 focus:ring-2 focus:ring-brand-100 transition-[background-color,border-color,box-shadow] duration-150 outline-none cursor-pointer num-tabular"
                                     title="Pilih Bulan untuk Analisa"
                                 />
                             </div>
                         </div>
 
                         <!-- Dual Hero Metrics -->
-                        <div class="space-y-2 sm:space-y-3 my-2 sm:my-3">
+                        <div class="space-y-2.5 sm:space-y-3 my-2">
                             <!-- Metric 1: Beban Laundry -->
-                            <div class="bg-gradient-to-r from-purple-50/80 to-fuchsia-50/40 p-2.5 sm:p-4 rounded-xl sm:rounded-2xl border border-purple-200/60 flex items-center justify-between shadow-2xs">
+                            <div class="report-metric">
                                 <div>
-                                    <p class="text-[0.625rem] sm:text-[0.6875rem] font-black uppercase tracking-wider text-purple-700 mb-0.5 sm:mb-1 flex items-center gap-1 sm:gap-1.5">
-                                        <i class="ph-bold ph-scales text-xs sm:text-sm text-purple-600"></i> Beban Laundry Masuk
+                                    <p class="text-[0.6875rem] font-extrabold uppercase tracking-wider text-muted mb-1 flex items-center gap-1.5">
+                                        <i class="ph-bold ph-scales text-sm text-brand-600"></i> Beban Laundry Masuk
                                     </p>
-                                    <div class="flex items-baseline gap-1.5 sm:gap-2">
-                                        <span class="text-2xl sm:text-3xl lg:text-4xl font-black text-slate-800 tracking-tight leading-none">{{ laporanKg.bulanan.kg }}</span>
-                                        <span class="text-xs sm:text-sm font-black text-purple-700 uppercase bg-purple-100 px-1.5 sm:px-2 py-0.5 rounded-md border border-purple-300/50">KG</span>
+                                    <div class="flex items-baseline gap-2">
+                                        <span class="text-2xl sm:text-3xl font-black text-ink tracking-tight leading-none num-tabular">{{ laporanKg.bulanan.kg }}</span>
+                                        <span class="text-xs font-black text-brand-700 uppercase bg-brand-50 px-2 py-0.5 rounded-md border border-brand-200">KG</span>
                                     </div>
                                 </div>
-                                <div class="w-8 h-8 sm:w-11 sm:h-11 rounded-lg sm:rounded-xl bg-white text-purple-600 shadow-sm flex items-center justify-center text-lg sm:text-2xl border border-purple-100 shrink-0">
+                                <div class="w-10 h-10 rounded-xl bg-surface text-brand-600 shadow-xs flex items-center justify-center text-xl border border-line shrink-0">
                                     <i class="ph-fill ph-barbell"></i>
                                 </div>
                             </div>
 
                             <!-- Metric 2: Total Pendapatan -->
-                            <div class="bg-gradient-to-br from-purple-600 to-indigo-600 p-2.5 sm:p-4 px-3 sm:px-5 rounded-xl sm:rounded-2xl shadow-md shadow-purple-500/20 text-white flex items-center justify-between group-hover:shadow-lg transition-shadow">
-                                <div class="overflow-hidden w-full mr-2 sm:mr-3">
-                                    <p class="text-[0.625rem] sm:text-[0.6875rem] font-black uppercase tracking-wider text-purple-100 mb-0.5 sm:mb-1 flex items-center gap-1 sm:gap-1.5">
-                                        <i class="ph-bold ph-wallet text-xs sm:text-sm text-white"></i> Omzet Lunas (Hanya Lunas)
+                            <div class="report-hero">
+                                <div class="overflow-hidden w-full mr-3">
+                                    <p class="text-[0.6875rem] font-extrabold uppercase tracking-wider text-brand-50 mb-1 flex items-center gap-1.5">
+                                        <i class="ph-bold ph-wallet text-sm text-white"></i> Omzet Lunas (Hanya Lunas)
                                     </p>
-                                    <div class="text-lg sm:text-2xl lg:text-3xl font-black truncate text-white tracking-tight leading-tight">
+                                    <div class="text-lg sm:text-2xl font-black truncate text-white tracking-tight leading-tight num-tabular">
                                         {{ formatRupiah(laporanKg.bulanan.pendapatan) }}
                                     </div>
                                 </div>
-                                <div class="w-8 h-8 sm:w-11 sm:h-11 rounded-lg sm:rounded-xl bg-white/20 backdrop-blur-md text-white shrink-0 flex items-center justify-center text-lg sm:text-2xl border border-white/30 shadow-inner">
+                                <div class="w-10 h-10 rounded-xl bg-brand-800 text-white shrink-0 flex items-center justify-center text-xl border border-brand-600">
                                     <i class="ph-fill ph-coins"></i>
                                 </div>
                             </div>
@@ -593,18 +603,18 @@ const formatWaktu = (val) => {
                     </div>
 
                     <!-- Footer Details -->
-                    <div class="mt-2.5 sm:mt-4 pt-2.5 sm:pt-3.5 border-t border-slate-100 flex flex-wrap items-center justify-between gap-1.5 text-[0.6875rem] sm:text-xs font-bold text-slate-500">
-                        <span class="flex items-center gap-1 sm:gap-1.5 bg-slate-50 px-2 sm:px-2.5 py-1 sm:py-1.5 rounded-lg sm:rounded-xl border border-slate-100 text-slate-700">
-                            <i class="ph-fill ph-receipt text-purple-500 text-xs sm:text-sm"></i>
-                            Volume: <strong class="text-slate-900 font-black">{{ laporanKg.bulanan.trx }} Pesanan</strong>
+                    <div class="mt-3 pt-3 border-t border-line flex flex-wrap items-center justify-between gap-2 text-xs font-bold text-muted">
+                        <span class="flex items-center gap-1.5 bg-surface-subtle px-2.5 py-1 rounded-lg border border-line text-ink-body num-tabular">
+                            <i class="ph-fill ph-receipt text-brand-600 text-sm"></i>
+                            Volume: <strong class="text-ink font-black">{{ laporanKg.bulanan.trx }} Pesanan</strong>
                         </span>
-                        <span v-if="laporanKg.bulanan.dpMasuk > 0" class="text-[0.625rem] sm:text-[0.7rem] bg-sky-50 text-sky-800 font-black px-2 sm:px-2.5 py-0.5 sm:py-1 rounded-lg sm:rounded-xl border border-sky-200/80">
+                        <span v-if="laporanKg.bulanan.dpMasuk > 0" class="badge-chip badge-info num-tabular">
                             DP Masuk: {{ formatRupiah(laporanKg.bulanan.dpMasuk) }}
                         </span>
-                        <span class="text-[0.625rem] sm:text-[0.7rem] bg-amber-50 text-amber-800 font-black px-2 sm:px-2.5 py-0.5 sm:py-1 rounded-lg sm:rounded-xl border border-amber-200/80">
+                        <span class="badge-chip badge-warning num-tabular">
                             Piutang: {{ formatRupiah(laporanKg.bulanan.piutang) }}
                         </span>
-                        <span v-if="laporanKg.bulanan.batal > 0" class="text-[0.625rem] sm:text-[0.7rem] bg-rose-50 text-rose-700 font-black px-2 py-0.5 rounded-lg border border-rose-200">
+                        <span v-if="laporanKg.bulanan.batal > 0" class="badge-chip badge-danger num-tabular">
                             Batal: {{ laporanKg.bulanan.batal }}
                         </span>
                     </div>
@@ -613,19 +623,19 @@ const formatWaktu = (val) => {
         </div>
 
         <!-- RECENT TRANSACTIONS TABLE WITH KG EXPIRED VALUE -->
-        <div class="bg-white rounded-3xl shadow-sm border border-slate-200/80 flex flex-col flex-1 overflow-hidden min-h-[350px] shrink-0">
-            <div class="p-5 border-b border-slate-100 flex justify-between items-center bg-slate-50/50 z-10 shrink-0">
+        <div class="bg-surface rounded-2xl shadow-sm border border-line flex flex-col flex-1 overflow-hidden min-h-[350px] shrink-0">
+            <div class="p-4 sm:p-5 border-b border-line flex justify-between items-center bg-surface-subtle z-10 shrink-0">
                 <div class="flex items-center gap-3">
-                    <div class="w-9 h-9 rounded-xl bg-slate-100 text-slate-700 flex items-center justify-center text-lg font-bold border border-slate-200/80">
+                    <div class="w-10 h-10 rounded-xl bg-surface text-brand-700 flex items-center justify-center text-lg font-bold border border-line">
                         <i class="ph-bold ph-list-numbers"></i>
                     </div>
                     <div>
-                        <h3 class="text-md font-extrabold text-slate-800">10 Transaksi Terakhir</h3>
-                        <p class="text-[0.7rem] font-medium text-slate-400">Daftar aktivitas cucian terbaru beserta rincian berat dan harga</p>
+                        <h3 class="text-base font-extrabold text-ink">10 Transaksi Terakhir</h3>
+                        <p class="text-xs font-medium text-muted">Daftar aktivitas cucian terbaru beserta rincian berat dan harga</p>
                     </div>
                 </div>
             </div>
-            <div class="overflow-auto flex-1 relative bg-white min-h-0">
+            <div class="overflow-auto flex-1 relative bg-surface min-h-0">
                 <table class="table-modern min-w-max">
                     <thead>
                         <tr>
@@ -637,39 +647,40 @@ const formatWaktu = (val) => {
                         </tr>
                     </thead>
                     <tbody>
-                        <tr v-for="tx in recentTransactions" :key="tx.ID" class="hover:bg-blue-50/40 transition-colors">
+                        <tr v-for="tx in recentTransactions" :key="tx.ID" class="hover:bg-brand-50/70 transition-colors duration-150">
                             <td>
-                                <span class="font-black text-slate-800 block text-sm">{{ tx.ID }}</span>
-                                <span class="text-[0.7rem] text-slate-400 font-medium flex items-center gap-1 mt-0.5"><i class="ph-fill ph-clock text-slate-300"></i>{{ formatWaktu(tx['Waktu Masuk']) }}</span>
+                                <span class="font-black text-ink block text-sm num-tabular">{{ tx.ID }}</span>
+                                <span class="text-[0.7rem] text-muted font-medium flex items-center gap-1 mt-0.5 num-tabular"><i class="ph-fill ph-clock text-muted"></i>{{ formatWaktu(tx['Waktu Masuk']) }}</span>
                             </td>
                             <td>
-                                <span class="font-extrabold text-slate-800 text-sm">{{ getCustomerName(tx) }}</span>
+                                <span class="font-extrabold text-ink text-sm">{{ getCustomerName(tx) }}</span>
                             </td>
                             <td>
                                 <div class="flex items-center gap-2">
-                                    <span class="font-bold text-slate-700 text-xs">{{ tx['Layanan'] }}</span>
-                                    <span v-if="getTransactionKg(tx) > 0" class="px-2 py-0.5 bg-teal-50 border border-teal-200/80 text-teal-700 font-black text-[0.6875rem] rounded-lg shadow-2xs">
+                                    <span class="font-bold text-ink-body text-xs">{{ tx['Layanan'] }}</span>
+                                    <span v-if="getTransactionKg(tx) > 0" class="badge-chip badge-brand text-[0.6875rem] rounded-lg num-tabular">
                                         {{ getTransactionKg(tx) }} KG
                                     </span>
                                 </div>
                             </td>
                             <td>
-                                <span class="font-extrabold text-slate-800 text-sm">{{ formatRupiah(tx['Total Harga']) }}</span>
+                                <span class="font-extrabold text-ink text-sm num-tabular">{{ formatRupiah(tx['Total Harga']) }}</span>
                             </td>
                             <td class="text-right">
-                                <span :class="['px-2.5 py-1 rounded-full text-xs font-black uppercase tracking-wider inline-block shadow-2xs border', 
-                                    tx.Status === 'Proses' ? 'bg-orange-50 text-orange-600 border-orange-200/80' : 
-                                    tx.Status === 'Selesai' ? 'bg-teal-50 text-teal-600 border-teal-200/80' : 
-                                    tx.Status === 'Batal' ? 'bg-rose-50 text-rose-600 border-rose-200/80' :
-                                    'bg-slate-50 text-slate-600 border-slate-200/80']">
+                                <span :class="['badge-chip', 
+                                    tx.Status === 'Proses' ? 'badge-warning' : 
+                                    tx.Status === 'Selesai' ? 'badge-success' : 
+                                    tx.Status === 'Diambil' ? 'badge-info' : 
+                                    tx.Status === 'Batal' ? 'badge-danger' :
+                                    'bg-surface-muted text-muted border-line']">
                                     {{ tx.Status }}
                                 </span>
                             </td>
                         </tr>
                         <tr v-if="recentTransactions.length === 0">
-                            <td colspan="5" class="text-center py-12 text-slate-400 font-medium">
+                            <td colspan="5" class="text-center py-12 text-muted font-medium">
                                 <div class="flex flex-col items-center justify-center">
-                                    <i class="ph-bold ph-inbox text-4xl text-slate-300 mb-2"></i>
+                                    <i class="ph-bold ph-inbox text-4xl text-line-strong mb-2"></i>
                                     <span>Belum ada transaksi di dalam sistem</span>
                                 </div>
                             </td>

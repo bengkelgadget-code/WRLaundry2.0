@@ -926,93 +926,94 @@ watch(() => props.isOpen, (newVal) => {
 
 <template>
     <Teleport to="body">
-        <div v-if="isOpen" class="fixed inset-0 z-[200] flex items-center justify-center fade-in">
-            <!-- Backdrop -->
-            <div class="absolute inset-0 bg-slate-900/60 backdrop-blur-sm" @click="closeModal"></div>
-            
-            <!-- Modal Panel -->
-            <div class="relative bg-white w-full h-full sm:h-auto sm:max-h-[90vh] sm:max-w-4xl sm:rounded-[2rem] shadow-2xl flex flex-col overflow-hidden slide-up border border-slate-100">
-                <!-- Header -->
-                <div class="px-5 py-4 border-b border-slate-100 flex justify-between items-center bg-white z-20 shrink-0">
-                    <div class="w-full flex justify-between items-center">
-                        <h3 class="text-lg font-black text-slate-800 tracking-tight flex items-center">
-                            <i class="ph-bold mr-2 text-teal-600" :class="isEditMode ? 'ph-pencil-simple' : 'ph-plus-circle'"></i> 
-                            {{ isEditMode ? 'Edit Transaksi' : 'Transaksi Baru' }}
-                        </h3>
-                        <button type="button" @click="closeModal" class="w-8 h-8 bg-slate-100 text-slate-500 rounded-full flex items-center justify-center hover:bg-red-100 hover:text-red-600 transition-colors">
-                            <i class="ph-bold ph-x"></i>
-                        </button>
-                    </div>
-                </div>
+        <Transition name="modal-fade">
+            <div v-if="isOpen" class="fixed inset-0 z-[200] flex items-center justify-center">
+                <!-- Backdrop -->
+                <div class="absolute inset-0 bg-ink/60" @click="closeModal"></div>
                 
-                <!-- Body Area -->
-                <div class="overflow-x-hidden overflow-y-auto flex-1 w-full bg-slate-50 flex flex-col items-center scroll-smooth p-4 sm:p-6" id="form-scroll-area">
-                    <div class="w-full max-w-3xl pb-[50vh]">
-                        <form @submit.prevent="saveTransaction" class="space-y-4">
-                            <!-- Section Pelanggan -->
-                            <div class="bg-white p-5 rounded-3xl shadow-sm border border-slate-100">
-                                <h4 class="text-[0.6875rem] font-black text-slate-400 uppercase tracking-widest mb-4 flex items-center">
-                                    <i class="ph-bold ph-user mr-2"></i> Info Pelanggan
-                                </h4>
-                                
-                                <div class="mb-4">
-                                    <label class="block text-[0.6875rem] font-bold text-slate-600 mb-1.5 uppercase">No Nota</label>
-                                    <input type="text" v-model="formData['No Nota']" disabled placeholder="Otomatis berurutan saat simpan" class="w-full px-4 py-3 rounded-xl bg-slate-100 border border-slate-200 text-slate-400 font-mono font-bold text-sm cursor-not-allowed text-center tracking-widest">
-                                </div>
-                                
-                                <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                                    <!-- Input Nama -->
-                                    <div class="relative">
-                                        <label class="block text-[0.6875rem] font-bold text-slate-600 mb-1.5 uppercase">Nama Pelanggan <span class="text-red-500">*</span></label>
-                                        <input type="text" v-model="formData['Nama Pelanggan']" required @focus="showNamaDropdown = true; scrollToActive($event)" @input="handleCustomerInput('nama')" @blur="closeNamaDropdown" @keydown.tab="handleAutocompleteKeydown($event, 'nama')" @keydown.enter.prevent="handleAutocompleteKeydown($event, 'nama')" placeholder="Ketik nama pelanggan..." class="nama-pelanggan-input w-full px-4 py-3 rounded-xl bg-white border border-slate-200 focus:border-teal-400 focus:ring-2 focus:ring-teal-50 outline-none transition-all text-sm font-bold text-slate-800">
-                                        
-                                        <!-- Dropdown Nama -->
-                                        <div v-if="showNamaDropdown" class="absolute z-10 w-full mt-1 bg-white border border-slate-200 rounded-xl shadow-lg max-h-48 overflow-y-auto overflow-x-hidden">
-                                            <div v-for="c in filteredCustomersByName" :key="c.ID" @mousedown.prevent="selectCustomer(c)" class="py-2 px-3 border-b border-slate-50 cursor-pointer hover:bg-slate-50">
-                                                <span class="font-bold block text-slate-800 text-[0.8125rem] mb-0.5">{{ c['Nama Pelanggan'] }}</span>
-                                                <span class="text-[0.6875rem] font-mono text-slate-400"><i class="ph-fill ph-phone text-teal-500 mr-1"></i> {{ c['No Telpon'] }}</span>
-                                            </div>
-                                            <div v-if="filteredCustomersByName.length === 0 && formData['Nama Pelanggan']" class="py-2 px-3 text-sm border-b border-slate-50">
-                                                Tambah baru: <strong class="text-teal-600">{{ formData['Nama Pelanggan'] }}</strong>
-                                            </div>
-                                        </div>
-
-                                        <!-- Member Info -->
-                                        <div v-if="selectedCustomer && effectiveCustomerQuota > 0" class="mt-2 px-3 py-2 bg-indigo-50 border border-indigo-100 rounded-xl text-indigo-700 text-xs font-bold flex items-center gap-2 transition-all">
-                                            <i class="ph-fill ph-diamonds-four"></i> Member: Kuota Tersedia {{ effectiveCustomerQuota }} Kg
-                                        </div>
+                <!-- Modal Panel -->
+                <div class="modal-panel relative bg-surface w-full h-full sm:h-auto sm:max-h-[90vh] sm:max-w-4xl sm:rounded-2xl shadow-md flex flex-col overflow-hidden border border-line">
+                    <!-- Header -->
+                    <div class="px-5 py-3.5 border-b border-line flex justify-between items-center bg-surface z-20 shrink-0">
+                        <div class="w-full flex justify-between items-center">
+                            <h3 class="text-lg font-black text-ink tracking-tight flex items-center">
+                                <i class="ph-bold mr-2 text-brand-700" :class="isEditMode ? 'ph-pencil-simple' : 'ph-plus-circle'"></i> 
+                                {{ isEditMode ? 'Edit Transaksi' : 'Transaksi Baru' }}
+                            </h3>
+                            <button type="button" @click="closeModal" class="w-11 h-11 bg-surface-muted text-muted rounded-full flex items-center justify-center hover:bg-danger-50 hover:text-danger-700 active:scale-[0.98] transition-[background-color,color,transform] duration-150">
+                                <i class="ph-bold ph-x text-lg"></i>
+                            </button>
+                        </div>
+                    </div>
+                    
+                    <!-- Body Area -->
+                    <div class="overflow-x-hidden overflow-y-auto flex-1 w-full bg-surface-subtle flex flex-col items-center scroll-smooth p-4 sm:p-6" id="form-scroll-area">
+                        <div class="w-full max-w-3xl pb-[50vh]">
+                            <form @submit.prevent="saveTransaction" class="space-y-4">
+                                <!-- Section Pelanggan -->
+                                <div class="bg-surface p-5 rounded-2xl shadow-xs border border-line">
+                                    <h4 class="text-[0.6875rem] font-extrabold text-muted uppercase tracking-widest mb-4 flex items-center">
+                                        <i class="ph-bold ph-user mr-2 text-brand-600"></i> Info Pelanggan
+                                    </h4>
+                                    
+                                    <div class="mb-4">
+                                        <label class="block text-[0.6875rem] font-bold text-ink-body mb-1.5 uppercase">No Nota</label>
+                                        <input type="text" v-model="formData['No Nota']" disabled placeholder="Otomatis berurutan saat simpan" class="w-full min-h-[44px] px-4 py-2.5 rounded-xl bg-surface-muted border border-line text-muted font-mono font-bold text-sm cursor-not-allowed text-center tracking-widest num-tabular">
                                     </div>
                                     
-                                    <!-- Input No WA -->
-                                    <div class="relative">
-                                        <label class="block text-[0.6875rem] font-bold text-slate-600 mb-1.5 uppercase">No WhatsApp <span class="text-red-500">*</span></label>
-                                        <input type="tel" inputmode="numeric" v-model="formData['No Telpon']" required @focus="showHpDropdown = true; scrollToActive($event)" @input="handleCustomerInput('hp')" @blur="closeHpDropdown" @keydown.tab="handleAutocompleteKeydown($event, 'hp')" @keydown.enter.prevent="handleAutocompleteKeydown($event, 'hp')" placeholder="Ketik no HP..." class="w-full px-4 py-3 rounded-xl bg-white border border-slate-200 focus:border-teal-400 focus:ring-2 focus:ring-teal-50 outline-none transition-all text-sm font-bold text-slate-800 font-mono">
-                                        
-                                        <!-- Dropdown HP -->
-                                        <div v-if="showHpDropdown" class="absolute z-10 w-full mt-1 bg-white border border-slate-200 rounded-xl shadow-lg max-h-48 overflow-y-auto overflow-x-hidden">
-                                            <div v-for="c in filteredCustomersByHp" :key="c.ID" @mousedown.prevent="selectCustomer(c)" class="py-2 px-3 border-b border-slate-50 cursor-pointer hover:bg-slate-50">
-                                                <span class="font-bold block text-slate-800 text-[0.8125rem] mb-0.5 font-mono">{{ c['No Telpon'] }}</span>
-                                                <span class="text-[0.6875rem] font-mono text-slate-400"><i class="ph-fill ph-user text-teal-500 mr-1"></i> {{ c['Nama Pelanggan'] }}</span>
+                                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                                        <!-- Input Nama -->
+                                        <div class="relative">
+                                            <label class="block text-[0.6875rem] font-bold text-ink-body mb-1.5 uppercase">Nama Pelanggan <span class="text-danger-600">*</span></label>
+                                            <input type="text" v-model="formData['Nama Pelanggan']" required @focus="showNamaDropdown = true; scrollToActive($event)" @input="handleCustomerInput('nama')" @blur="closeNamaDropdown" @keydown.tab="handleAutocompleteKeydown($event, 'nama')" @keydown.enter.prevent="handleAutocompleteKeydown($event, 'nama')" placeholder="Ketik nama pelanggan..." class="nama-pelanggan-input w-full min-h-[44px] px-4 py-2.5 rounded-xl bg-surface border border-line focus:border-brand-500 focus:ring-2 focus:ring-brand-100 outline-none transition-[border-color,box-shadow] duration-150 text-sm font-bold text-ink">
+                                            
+                                            <!-- Dropdown Nama -->
+                                            <div v-if="showNamaDropdown" class="absolute z-10 w-full mt-1 bg-surface border border-line rounded-xl shadow-md max-h-48 overflow-y-auto overflow-x-hidden">
+                                                <div v-for="c in filteredCustomersByName" :key="c.ID" @mousedown.prevent="selectCustomer(c)" class="min-h-[44px] py-2 px-3 border-b border-surface-muted cursor-pointer hover:bg-brand-50 transition-colors duration-150">
+                                                    <span class="font-bold block text-ink text-[0.8125rem] mb-0.5">{{ c['Nama Pelanggan'] }}</span>
+                                                    <span class="text-[0.6875rem] font-mono text-muted num-tabular"><i class="ph-fill ph-phone text-brand-600 mr-1"></i> {{ c['No Telpon'] }}</span>
+                                                </div>
+                                                <div v-if="filteredCustomersByName.length === 0 && formData['Nama Pelanggan']" class="py-2.5 px-3 text-sm border-b border-surface-muted">
+                                                    Tambah baru: <strong class="text-brand-700">{{ formData['Nama Pelanggan'] }}</strong>
+                                                </div>
                                             </div>
-                                            <div v-if="filteredCustomersByHp.length === 0 && formData['No Telpon']" class="py-2 px-3 text-sm border-b border-slate-50">
-                                                Tambah baru: <strong class="text-teal-600 font-mono">{{ formData['No Telpon'] }}</strong>
+
+                                            <!-- Member Info -->
+                                            <div v-if="selectedCustomer && effectiveCustomerQuota > 0" class="mt-2 px-3 py-2 bg-brand-50 border border-brand-200 rounded-xl text-brand-700 text-xs font-bold flex items-center gap-2 num-tabular">
+                                                <i class="ph-fill ph-diamonds-four"></i> Member: Kuota Tersedia {{ effectiveCustomerQuota }} Kg
+                                            </div>
+                                        </div>
+                                        
+                                        <!-- Input No WA -->
+                                        <div class="relative">
+                                            <label class="block text-[0.6875rem] font-bold text-ink-body mb-1.5 uppercase">No WhatsApp <span class="text-danger-600">*</span></label>
+                                            <input type="tel" inputmode="numeric" v-model="formData['No Telpon']" required @focus="showHpDropdown = true; scrollToActive($event)" @input="handleCustomerInput('hp')" @blur="closeHpDropdown" @keydown.tab="handleAutocompleteKeydown($event, 'hp')" @keydown.enter.prevent="handleAutocompleteKeydown($event, 'hp')" placeholder="Ketik no HP..." class="w-full min-h-[44px] px-4 py-2.5 rounded-xl bg-surface border border-line focus:border-brand-500 focus:ring-2 focus:ring-brand-100 outline-none transition-[border-color,box-shadow] duration-150 text-sm font-bold text-ink font-mono num-tabular">
+                                            
+                                            <!-- Dropdown HP -->
+                                            <div v-if="showHpDropdown" class="absolute z-10 w-full mt-1 bg-surface border border-line rounded-xl shadow-md max-h-48 overflow-y-auto overflow-x-hidden">
+                                                <div v-for="c in filteredCustomersByHp" :key="c.ID" @mousedown.prevent="selectCustomer(c)" class="min-h-[44px] py-2 px-3 border-b border-surface-muted cursor-pointer hover:bg-brand-50 transition-colors duration-150">
+                                                    <span class="font-bold block text-ink text-[0.8125rem] mb-0.5 font-mono num-tabular">{{ c['No Telpon'] }}</span>
+                                                    <span class="text-[0.6875rem] font-mono text-muted"><i class="ph-fill ph-user text-brand-600 mr-1"></i> {{ c['Nama Pelanggan'] }}</span>
+                                                </div>
+                                                <div v-if="filteredCustomersByHp.length === 0 && formData['No Telpon']" class="py-2.5 px-3 text-sm border-b border-surface-muted">
+                                                    Tambah baru: <strong class="text-brand-700 font-mono">{{ formData['No Telpon'] }}</strong>
+                                                </div>
                                             </div>
                                         </div>
                                     </div>
                                 </div>
-                            </div>
 
-                            <!-- Section Detail Layanan -->
-                            <div class="bg-white p-5 rounded-3xl shadow-sm border border-slate-100">
-                                <h4 class="text-[0.6875rem] font-black text-slate-400 uppercase tracking-widest mb-4 flex items-center">
-                                    <i class="ph-bold ph-t-shirt mr-2"></i> Detail Layanan
-                                </h4>
-                                
-                                <div class="space-y-4">
-                                    <div v-for="(item, index) in txItems" :key="item.id" class="bg-slate-50 p-4 rounded-2xl border border-slate-100 relative slide-up-fade">
-                                        <button v-if="txItems.length > 1" type="button" @click="removeServiceRow(index)" class="absolute -top-2 -right-2 w-7 h-7 bg-white border border-slate-200 text-red-500 rounded-full flex items-center justify-center shadow-sm hover:bg-red-50 z-10 transition-colors">
-                                            <i class="ph-bold ph-minus"></i>
-                                        </button>
+                                <!-- Section Detail Layanan -->
+                                <div class="bg-surface p-5 rounded-2xl shadow-xs border border-line">
+                                    <h4 class="text-[0.6875rem] font-extrabold text-muted uppercase tracking-widest mb-4 flex items-center">
+                                        <i class="ph-bold ph-t-shirt mr-2 text-brand-600"></i> Detail Layanan
+                                    </h4>
+                                    
+                                    <div class="space-y-4">
+                                        <div v-for="(item, index) in txItems" :key="item.id" class="bg-surface-subtle p-4 rounded-2xl border border-line relative">
+                                            <button v-if="txItems.length > 1" type="button" @click="removeServiceRow(index)" class="absolute -top-2.5 -right-2.5 w-9 h-9 bg-surface border border-line text-danger-700 rounded-full flex items-center justify-center shadow-xs hover:bg-danger-50 active:scale-[0.98] z-10 transition-[background-color,transform] duration-150">
+                                                <i class="ph-bold ph-minus"></i>
+                                            </button>
                                         
                                         <div class="mb-3 relative w-full">
                                             <input type="text" v-model="item.searchQuery" 
@@ -1023,59 +1024,59 @@ watch(() => props.isOpen, (newVal) => {
                                                    @keydown.enter.prevent="handleServiceKeydown($event, item, index)"
                                                    placeholder="🔍 Cari dan pilih layanan..."
                                                    required
-                                                   class="service-input w-full px-4 py-3 rounded-xl bg-white border border-slate-200 outline-none text-sm font-bold text-slate-700 focus:border-teal-400 focus:ring-2 focus:ring-teal-50 transition-all">
+                                                   class="service-input w-full min-h-[44px] px-4 py-2.5 rounded-xl bg-surface border border-line outline-none text-sm font-bold text-ink-body focus:border-brand-500 focus:ring-2 focus:ring-brand-100 transition-[border-color,box-shadow] duration-150">
                                             
-                                            <div v-if="item.showDropdown" class="absolute z-20 w-full mt-1 bg-white border border-slate-200 rounded-xl shadow-lg max-h-48 overflow-y-auto overflow-x-hidden">
-                                                <div class="py-1 px-3 text-[0.625rem] font-black tracking-widest text-slate-400 uppercase bg-slate-50 border-b border-slate-100">Layanan Kiloan</div>
-                                                <div v-for="k in filteredKiloan(item.searchQuery)" :key="'K-'+k.ID" @mousedown.prevent="selectService(item, index, 'K-'+k.ID, k)" class="py-2 px-3 hover:bg-teal-50 cursor-pointer border-b border-slate-50 transition-colors">
-                                                    <span class="font-bold block text-slate-700 text-[1rem] mb-0.5">{{ k['Nama Layanan'] }}</span>
-                                                    <span class="text-[0.6875rem] font-bold text-teal-600">Rp {{ formatRupiah(k['Harga/Kg']) }} / Kg</span>
+                                            <div v-if="item.showDropdown" class="absolute z-20 w-full mt-1 bg-surface border border-line rounded-xl shadow-md max-h-48 overflow-y-auto overflow-x-hidden">
+                                                <div class="py-1.5 px-3 text-[0.6875rem] font-extrabold tracking-widest text-muted uppercase bg-surface-subtle border-b border-line">Layanan Kiloan</div>
+                                                <div v-for="k in filteredKiloan(item.searchQuery)" :key="'K-'+k.ID" @mousedown.prevent="selectService(item, index, 'K-'+k.ID, k)" class="min-h-[44px] py-2 px-3 hover:bg-brand-50 cursor-pointer border-b border-surface-muted transition-colors duration-150">
+                                                    <span class="font-bold block text-ink text-sm mb-0.5">{{ k['Nama Layanan'] }}</span>
+                                                    <span class="text-[0.6875rem] font-bold text-brand-700 num-tabular">Rp {{ formatRupiah(k['Harga/Kg']) }} / Kg</span>
                                                 </div>
-                                                <div v-if="filteredKiloan(item.searchQuery).length === 0 && item.searchQuery" class="py-2 px-3 text-xs text-slate-400 italic">Tidak ditemukan...</div>
+                                                <div v-if="filteredKiloan(item.searchQuery).length === 0 && item.searchQuery" class="py-2 px-3 text-xs text-muted italic">Tidak ditemukan...</div>
                                                 
-                                                <div class="py-1 px-3 text-[0.625rem] font-black tracking-widest text-slate-400 uppercase bg-slate-50 border-b border-slate-100 border-t border-t-slate-200 mt-1">Layanan Satuan</div>
-                                                <div v-for="s in filteredSatuan(item.searchQuery)" :key="'S-'+s.ID" @mousedown.prevent="selectService(item, index, 'S-'+s.ID, s)" class="py-2 px-3 hover:bg-teal-50 cursor-pointer border-b border-slate-50 transition-colors">
-                                                    <span class="font-bold block text-slate-700 text-[1rem] mb-0.5">{{ s['Nama Layanan'] }}</span>
-                                                    <span class="text-[0.6875rem] font-bold text-teal-600">Rp {{ formatRupiah(s['Harga/Pcs']) }} / Pcs</span>
+                                                <div class="py-1.5 px-3 text-[0.6875rem] font-extrabold tracking-widest text-muted uppercase bg-surface-subtle border-b border-line border-t mt-1">Layanan Satuan</div>
+                                                <div v-for="s in filteredSatuan(item.searchQuery)" :key="'S-'+s.ID" @mousedown.prevent="selectService(item, index, 'S-'+s.ID, s)" class="min-h-[44px] py-2 px-3 hover:bg-brand-50 cursor-pointer border-b border-surface-muted transition-colors duration-150">
+                                                    <span class="font-bold block text-ink text-sm mb-0.5">{{ s['Nama Layanan'] }}</span>
+                                                    <span class="text-[0.6875rem] font-bold text-brand-700 num-tabular">Rp {{ formatRupiah(s['Harga/Pcs']) }} / Pcs</span>
                                                 </div>
-                                                <div v-if="filteredSatuan(item.searchQuery).length === 0 && item.searchQuery" class="py-2 px-3 text-xs text-slate-400 italic">Tidak ditemukan...</div>
+                                                <div v-if="filteredSatuan(item.searchQuery).length === 0 && item.searchQuery" class="py-2 px-3 text-xs text-muted italic">Tidak ditemukan...</div>
 
                                                 <template v-if="memberItems.length > 0">
-                                                    <div class="py-1 px-3 text-[0.625rem] font-black tracking-widest text-indigo-500 uppercase bg-indigo-50/70 border-b border-indigo-100 border-t border-t-slate-200 mt-1">Paket Member (Tambah Kuota)</div>
-                                                    <div v-for="m in filteredMember(item.searchQuery)" :key="'M-'+m.ID" @mousedown.prevent="selectService(item, index, 'M-'+m.ID, m)" class="py-2 px-3 hover:bg-indigo-50 cursor-pointer border-b border-slate-50 transition-colors">
-                                                        <span class="font-bold block text-slate-700 text-[1rem] mb-0.5">{{ m['Nama Paket'] }}</span>
-                                                        <span class="text-[0.6875rem] font-bold text-indigo-600">+{{ m['Kuota (Kg)'] }} Kg • Rp {{ formatRupiah(m['Harga']) }}</span>
+                                                    <div class="py-1.5 px-3 text-[0.6875rem] font-extrabold tracking-widest text-brand-700 uppercase bg-brand-50 border-b border-brand-200 border-t mt-1">Paket Member (Tambah Kuota)</div>
+                                                    <div v-for="m in filteredMember(item.searchQuery)" :key="'M-'+m.ID" @mousedown.prevent="selectService(item, index, 'M-'+m.ID, m)" class="min-h-[44px] py-2 px-3 hover:bg-brand-50 cursor-pointer border-b border-surface-muted transition-colors duration-150">
+                                                        <span class="font-bold block text-ink text-sm mb-0.5">{{ m['Nama Paket'] }}</span>
+                                                        <span class="text-[0.6875rem] font-bold text-brand-700 num-tabular">+{{ m['Kuota (Kg)'] }} Kg • Rp {{ formatRupiah(m['Harga']) }}</span>
                                                     </div>
-                                                    <div v-if="filteredMember(item.searchQuery).length === 0 && item.searchQuery" class="py-2 px-3 text-xs text-slate-400 italic">Tidak ditemukan...</div>
+                                                    <div v-if="filteredMember(item.searchQuery).length === 0 && item.searchQuery" class="py-2 px-3 text-xs text-muted italic">Tidak ditemukan...</div>
                                                 </template>
                                             </div>
                                         </div>
                                         
                                         <div class="flex gap-3 items-end">
                                             <div class="w-1/3">
-                                                <label class="block text-[0.625rem] font-black text-slate-400 mb-1.5 uppercase">{{ item.type === 'Kiloan' ? 'Bobot (Kg)' : (item.type === 'Member' ? 'Qty (Paket)' : 'Qty (Pcs)') }}</label>
-                                                <input type="number" step="any" min="1" v-model.number="item.qty" @focus="handleQtyFocus($event)" @input="calculateItemSubtotal(item)" @blur="finalizeItemQty(item)" @keydown.enter.prevent="finalizeItemQty(item); focusDiskon()" class="qty-input w-full px-3 py-2.5 rounded-xl bg-white border border-slate-200 focus:border-teal-400 outline-none text-sm font-black text-slate-700 text-center" :id="`qty-input-${index}`">
+                                                <label class="block text-[0.6875rem] font-bold text-muted mb-1.5 uppercase">{{ item.type === 'Kiloan' ? 'Bobot (Kg)' : (item.type === 'Member' ? 'Qty (Paket)' : 'Qty (Pcs)') }}</label>
+                                                <input type="number" step="any" min="1" v-model.number="item.qty" @focus="handleQtyFocus($event)" @input="calculateItemSubtotal(item)" @blur="finalizeItemQty(item)" @keydown.enter.prevent="finalizeItemQty(item); focusDiskon()" class="qty-input w-full min-h-[44px] px-3 py-2 rounded-xl bg-surface border border-line focus:border-brand-500 focus:ring-2 focus:ring-brand-100 outline-none text-sm font-black text-ink text-center num-tabular" :id="`qty-input-${index}`">
                                             </div>
                                             <div class="w-2/3">
-                                                <label class="block text-[0.625rem] font-black text-slate-400 mb-1.5 uppercase text-right">Subtotal</label>
-                                                <div class="w-full px-3 py-2.5 rounded-xl bg-slate-100 border border-slate-200 text-sm font-black text-slate-800 text-right tracking-tight">
+                                                <label class="block text-[0.6875rem] font-bold text-muted mb-1.5 uppercase text-right">Subtotal</label>
+                                                <div class="w-full min-h-[44px] flex items-center justify-end px-3 py-2 rounded-xl bg-surface-muted border border-line text-sm font-black text-ink tracking-tight num-tabular">
                                                     Rp {{ formatRupiah(item.subtotal) }}
                                                 </div>
                                             </div>
                                         </div>
-                                        <p v-if="item.type === 'Kiloan' && Number(item.qty) > 0 && Number(item.qty) < 1" class="text-[0.625rem] font-bold text-amber-600 mt-1.5">
+                                        <p v-if="item.type === 'Kiloan' && Number(item.qty) > 0 && Number(item.qty) < 1" class="text-[0.6875rem] font-bold text-warning-800 mt-1.5">
                                             Minimum perhitungan kiloan 1 Kg (otomatis dibulatkan menjadi 1 Kg).
                                         </p>
                                     </div>
                                 </div>
                                 
-                                <button type="button" @click="addServiceRow" class="mt-4 w-full bg-gradient-to-r from-teal-50 to-teal-100 hover:from-teal-100 hover:to-teal-200 text-teal-700 font-bold py-3 rounded-xl border border-teal-200 transition-colors flex justify-center items-center text-sm shadow-sm active:scale-95">
+                                <button type="button" @click="addServiceRow" class="mt-4 w-full min-h-[44px] bg-brand-50 hover:bg-brand-100 text-brand-700 font-bold py-2.5 rounded-xl border border-brand-200 transition-[background-color,transform] duration-150 ease-smooth flex justify-center items-center text-sm shadow-xs active:scale-[0.98]">
                                     <i class="ph-bold ph-plus-circle mr-2 text-lg"></i> Tambah Layanan Lain
                                 </button>
 
-                                <div v-if="pewangiItems.length > 0" class="mt-4 pt-4 border-t border-slate-100">
-                                    <label class="block text-[0.6875rem] font-bold text-slate-600 mb-1.5 uppercase">Pilihan Pewangi (Opsional)</label>
-                                    <select v-model="formData.Pewangi" class="w-full px-4 py-3 rounded-xl bg-slate-50 border border-slate-200 outline-none text-sm font-bold text-slate-700 focus:ring-2 focus:ring-teal-300">
+                                <div v-if="pewangiItems.length > 0" class="mt-4 pt-4 border-t border-line">
+                                    <label class="block text-[0.6875rem] font-bold text-ink-body mb-1.5 uppercase">Pilihan Pewangi (Opsional)</label>
+                                    <select v-model="formData.Pewangi" class="w-full min-h-[44px] px-4 py-2.5 rounded-xl bg-surface-subtle border border-line outline-none text-sm font-bold text-ink-body focus:border-brand-500 focus:ring-2 focus:ring-brand-100 transition-[border-color,box-shadow] duration-150">
                                         <option value="">- Default / Tanpa Pewangi Khusus -</option>
                                         <option v-for="pw in pewangiItems" :key="pw.ID" :value="pw['Nama Pewangi']">{{ pw['Nama Pewangi'] }}</option>
                                     </select>
@@ -1083,27 +1084,27 @@ watch(() => props.isOpen, (newVal) => {
                             </div>
 
                             <!-- Section Pembayaran & Dokumentasi -->
-                            <div class="bg-white p-5 rounded-3xl shadow-sm border border-slate-100">
-                                <h4 class="text-[0.6875rem] font-black text-slate-400 uppercase tracking-widest mb-4 flex items-center">
-                                    <i class="ph-bold ph-money mr-2"></i> Pembayaran & Dokumentasi
+                            <div class="bg-surface p-5 rounded-2xl shadow-xs border border-line">
+                                <h4 class="text-[0.6875rem] font-extrabold text-muted uppercase tracking-widest mb-4 flex items-center">
+                                    <i class="ph-bold ph-money mr-2 text-brand-600"></i> Pembayaran & Dokumentasi
                                 </h4>
                                 
                                 <div class="flex flex-row items-stretch gap-3 sm:gap-4">
                                     <!-- Foto Placeholder -->
                                     <div class="w-[35%] sm:w-1/4 flex-shrink-0 pt-[22px] sm:pt-0 relative">
-                                        <label class="block text-[0.6875rem] font-bold text-slate-600 mb-1.5 uppercase opacity-0 hidden sm:block">Foto</label>
-                                        <div @click="takePicture" class="relative overflow-hidden w-full h-full min-h-[120px] border-2 border-dashed border-slate-300 rounded-2xl flex items-center justify-center bg-slate-50 group hover:border-slate-400 transition-colors cursor-pointer" title="Ambil Foto Nota / Cucian">
+                                        <label class="block text-[0.6875rem] font-bold text-ink-body mb-1.5 uppercase opacity-0 hidden sm:block">Foto</label>
+                                        <div @click="takePicture" class="relative overflow-hidden w-full h-full min-h-[120px] border-2 border-dashed border-line-strong rounded-2xl flex items-center justify-center bg-surface-subtle group hover:border-brand-400 transition-colors duration-150 cursor-pointer" title="Ambil Foto Nota / Cucian">
                                             <input type="file" id="hiddenFileInput" accept="image/*" @change="handleFileChange" class="hidden">
                                             
                                             <img v-if="imagePreview" :src="imagePreview" class="absolute inset-0 w-full h-full object-cover z-0">
-                                            <div v-if="imagePreview" class="absolute inset-0 bg-slate-900/30 flex items-center justify-center z-0">
-                                                <i class="ph-fill ph-check-circle text-white drop-shadow-md text-3xl sm:text-4xl shadow-slate-900"></i>
+                                            <div v-if="imagePreview" class="absolute inset-0 bg-ink/30 flex items-center justify-center z-0">
+                                                <i class="ph-fill ph-check-circle text-white text-3xl sm:text-4xl"></i>
                                             </div>
-                                            <button v-if="imagePreview" type="button" @click.stop="clearPhoto" title="Hapus Foto" class="absolute top-1.5 right-1.5 w-6 h-6 rounded-full bg-rose-600 text-white flex items-center justify-center shadow z-10 hover:bg-rose-700">
+                                            <button v-if="imagePreview" type="button" @click.stop="clearPhoto" title="Hapus Foto" class="absolute top-1.5 right-1.5 w-8 h-8 rounded-full bg-danger-600 text-white flex items-center justify-center shadow-xs z-10 hover:bg-danger-700 active:scale-[0.98]">
                                                 <i class="ph-bold ph-x text-xs"></i>
                                             </button>
 
-                                            <div v-else class="flex flex-col items-center justify-center text-slate-300 group-hover:text-slate-400 transition-colors">
+                                            <div v-else class="flex flex-col items-center justify-center text-muted group-hover:text-brand-700 transition-colors duration-150">
                                                 <i class="ph-bold ph-camera text-3xl sm:text-4xl"></i>
                                             </div>
                                         </div>
@@ -1111,25 +1112,25 @@ watch(() => props.isOpen, (newVal) => {
                                     
                                     <div class="flex-1 flex flex-col gap-3">
                                         <div>
-                                            <label class="block text-[0.6875rem] font-bold text-slate-600 mb-1.5 uppercase">Diskon (Rp)</label>
-                                            <input type="number" min="0" :max="subtotalAll" v-model.number="formData.Diskon" @focus="scrollToActive($event)" @blur="sanitizeDiskonOnBlur" placeholder="Rp 0" class="diskon-input w-full px-4 py-3 rounded-xl bg-slate-50 border border-slate-200 outline-none text-sm font-bold focus:ring-2 focus:ring-teal-300 font-mono text-slate-700">
+                                            <label class="block text-[0.6875rem] font-bold text-ink-body mb-1.5 uppercase">Diskon (Rp)</label>
+                                            <input type="number" min="0" :max="subtotalAll" v-model.number="formData.Diskon" @focus="scrollToActive($event)" @blur="sanitizeDiskonOnBlur" placeholder="Rp 0" class="diskon-input w-full min-h-[44px] px-4 py-2.5 rounded-xl bg-surface-subtle border border-line outline-none text-sm font-bold focus:border-brand-500 focus:ring-2 focus:ring-brand-100 font-mono text-ink-body num-tabular">
                                         </div>
                                         <div>
-                                            <label class="block text-[0.6875rem] font-bold text-slate-600 mb-1.5 uppercase">Status Pembayaran</label>
-                                            <select v-model="formData.Pembayaran" class="w-full px-4 py-3 rounded-xl bg-slate-50 border border-slate-200 outline-none text-sm font-bold focus:ring-2 focus:ring-teal-300 text-slate-700">
+                                            <label class="block text-[0.6875rem] font-bold text-ink-body mb-1.5 uppercase">Status Pembayaran</label>
+                                            <select v-model="formData.Pembayaran" class="w-full min-h-[44px] px-4 py-2.5 rounded-xl bg-surface-subtle border border-line outline-none text-sm font-bold focus:border-brand-500 focus:ring-2 focus:ring-brand-100 text-ink-body">
                                                 <option v-for="pOpt in PAYMENT_STATUSES.filter(x => x !== 'Potong Kuota')" :key="pOpt" :value="pOpt">{{ pOpt }}</option>
-                                                <option v-if="(selectedCustomer && effectiveCustomerQuota > 0) || formData.Pembayaran === 'Potong Kuota'" value="Potong Kuota" class="font-bold text-indigo-600">💎 Potong Kuota (Member)</option>
+                                                <option v-if="(selectedCustomer && effectiveCustomerQuota > 0) || formData.Pembayaran === 'Potong Kuota'" value="Potong Kuota" class="font-bold text-brand-700">💎 Potong Kuota (Member)</option>
                                             </select>
                                         </div>
                                         <div v-if="formData.Pembayaran === 'Lunas' || formData.Pembayaran === 'DP'" class="fade-in">
-                                            <label class="block text-[0.6875rem] font-bold text-slate-600 mb-1.5 uppercase">Cara Bayar (Opsional)</label>
-                                            <select v-model="formData['Cara Bayar']" class="w-full px-4 py-3 rounded-xl bg-slate-50 border border-slate-200 outline-none text-sm font-bold focus:ring-2 focus:ring-teal-300 text-slate-700">
+                                            <label class="block text-[0.6875rem] font-bold text-ink-body mb-1.5 uppercase">Cara Bayar (Opsional)</label>
+                                            <select v-model="formData['Cara Bayar']" class="w-full min-h-[44px] px-4 py-2.5 rounded-xl bg-surface-subtle border border-line outline-none text-sm font-bold focus:border-brand-500 focus:ring-2 focus:ring-brand-100 text-ink-body">
                                                 <option v-for="mOpt in PAYMENT_METHODS" :key="mOpt" :value="mOpt">{{ mOpt || '- Pilih Cara Bayar -' }}</option>
                                             </select>
                                         </div>
                                         <div v-if="formData.Pembayaran === 'DP'" class="fade-in">
-                                            <label class="block text-[0.6875rem] font-bold text-slate-600 mb-1.5 uppercase">Nominal DP (Maks Rp {{ formatRupiah(formData['Total Harga']) }})</label>
-                                            <input type="number" min="0" :max="formData['Total Harga']" v-model.number="formData.DP" @focus="scrollToActive($event)" @blur="sanitizeDpOnBlur" placeholder="Rp 0" class="w-full px-4 py-3 rounded-xl bg-slate-50 border border-slate-200 outline-none text-sm font-bold focus:ring-2 focus:ring-teal-300 font-mono text-slate-700">
+                                            <label class="block text-[0.6875rem] font-bold text-ink-body mb-1.5 uppercase num-tabular">Nominal DP (Maks Rp {{ formatRupiah(formData['Total Harga']) }})</label>
+                                            <input type="number" min="0" :max="formData['Total Harga']" v-model.number="formData.DP" @focus="scrollToActive($event)" @blur="sanitizeDpOnBlur" placeholder="Rp 0" class="w-full min-h-[44px] px-4 py-2.5 rounded-xl bg-surface-subtle border border-line outline-none text-sm font-bold focus:border-brand-500 focus:ring-2 focus:ring-brand-100 font-mono text-ink-body num-tabular">
                                         </div>
                                     </div>
                                 </div>
@@ -1139,18 +1140,18 @@ watch(() => props.isOpen, (newVal) => {
                 </div>
                 
                 <!-- Footer (Sticky) -->
-                <div class="absolute bottom-0 left-0 w-full bg-white/95 backdrop-blur-md border-t border-slate-200/50 py-3 px-4 sm:px-6 shadow-[0_-10px_30px_rgba(0,0,0,0.05)] z-30 flex justify-center">
+                <div class="absolute bottom-0 left-0 w-full bg-surface border-t border-line py-3 px-4 sm:px-6 shadow-sm z-30 flex justify-center">
                     <div class="w-full max-w-3xl flex items-center justify-between gap-3">
                         <div class="flex flex-col pl-1">
-                            <span class="text-[0.5625rem] font-black text-slate-400 uppercase tracking-wider leading-none mb-0.5">{{ formData.Pembayaran === 'DP' ? 'SISA BAYAR' : 'TOTAL BIAYA' }}</span>
-                            <span class="text-lg font-black text-slate-800 tracking-tight leading-none" :class="(formData.Pembayaran === 'Potong Kuota' && formData['Total Harga'] === 0) ? 'text-indigo-600' : ''">
-                                <span v-if="formData.Pembayaran === 'Potong Kuota' && totalPotonganMember > 0" class="text-[0.75rem] text-indigo-400 line-through mr-1.5 font-bold tracking-normal block -mb-1">
+                            <span class="text-[0.625rem] font-extrabold text-muted uppercase tracking-wider leading-none mb-0.5">{{ formData.Pembayaran === 'DP' ? 'SISA BAYAR' : 'TOTAL BIAYA' }}</span>
+                            <span class="text-lg font-black text-ink tracking-tight leading-none num-tabular" :class="(formData.Pembayaran === 'Potong Kuota' && formData['Total Harga'] === 0) ? 'text-brand-700' : ''">
+                                <span v-if="formData.Pembayaran === 'Potong Kuota' && totalPotonganMember > 0" class="text-xs text-muted line-through mr-1.5 font-bold tracking-normal block -mb-0.5">
                                     Rp {{ formatRupiah(subtotalAll - formData.Diskon) }}
                                 </span>
                                 Rp {{ formatRupiah(formData.Pembayaran === 'DP' ? formData['Sisa Bayar'] : formData['Total Harga']) }}
                             </span>
                         </div>
-                        <button type="button" @click="saveTransaction" :disabled="isLoading" class="w-[120px] bg-gradient-to-r from-teal-400 to-teal-500 hover:from-teal-500 hover:to-teal-600 text-white font-bold py-2.5 rounded-xl shadow-sm shadow-teal-500/30 active:scale-95 transition-all flex items-center justify-center text-[0.75rem] disabled:opacity-50">
+                        <button type="button" @click="saveTransaction" :disabled="isLoading" class="ui-btn-brand min-w-[132px] text-xs disabled:opacity-50">
                             <i v-if="isLoading" class="ph-bold ph-spinner animate-spin mr-1.5 text-base"></i>
                             <i v-else class="ph-bold ph-paper-plane-tilt mr-1.5 text-base"></i> SIMPAN
                         </button>
@@ -1159,12 +1160,9 @@ watch(() => props.isOpen, (newVal) => {
 
             </div>
         </div>
+        </Transition>
     </Teleport>
 </template>
 
 <style scoped>
-.fade-in { animation: fadeIn 0.2s ease-out forwards; }
-.slide-up { animation: slideUp 0.3s cubic-bezier(0.16, 1, 0.3, 1) forwards; }
-@keyframes fadeIn { from { opacity: 0; } to { opacity: 1; } }
-@keyframes slideUp { from { transform: translateY(20px); opacity: 0; } to { transform: translateY(0); opacity: 1; } }
 </style>

@@ -278,36 +278,37 @@ const resolveLayananName = (nama) => {
 
 <template>
     <Teleport to="body">
-        <div v-if="isOpen" class="fixed inset-0 z-[9999] flex items-center justify-center p-2 sm:p-4 fade-in">
+        <Transition name="modal-fade">
+        <div v-if="isOpen" class="fixed inset-0 z-[9999] flex items-center justify-center p-2 sm:p-4">
             <!-- Backdrop -->
-            <div class="absolute inset-0 bg-slate-900/60 backdrop-blur-sm" @click="closeModal"></div>
+            <div class="absolute inset-0 bg-ink/60" @click="closeModal"></div>
             
             <!-- Modal Container -->
-            <div class="relative bg-white w-full max-w-2xl max-h-[95vh] sm:h-[85vh] rounded-[2rem] shadow-2xl flex flex-col overflow-hidden slide-up border border-slate-100">
+            <div class="modal-panel relative bg-surface w-full max-w-2xl max-h-[95vh] sm:h-[85vh] rounded-2xl shadow-md flex flex-col overflow-hidden border border-line">
                 
                 <!-- Header -->
-                <div class="px-5 py-4 sm:px-6 sm:py-5 border-b border-slate-100 flex justify-between items-center bg-white z-20 shrink-0">
-                    <h3 class="text-lg font-black text-slate-800 tracking-tight flex items-center truncate">
-                        <i class="ph-bold ph-clock-counter-clockwise mr-2 text-teal-600"></i> 
-                        History: <span class="ml-2 text-teal-600 truncate max-w-[150px] sm:max-w-xs">{{ customerName }}</span>
+                <div class="px-5 py-4 sm:px-6 sm:py-4 border-b border-line flex justify-between items-center bg-surface z-20 shrink-0">
+                    <h3 class="text-lg font-black text-ink tracking-tight flex items-center truncate">
+                        <i class="ph-bold ph-clock-counter-clockwise mr-2 text-brand-700"></i> 
+                        History: <span class="ml-2 text-brand-700 truncate max-w-[150px] sm:max-w-xs">{{ customerName }}</span>
                     </h3>
-                    <button type="button" @click="closeModal" class="w-8 h-8 sm:w-9 sm:h-9 bg-slate-100 text-slate-500 rounded-full flex items-center justify-center hover:bg-red-100 hover:text-red-600 transition-colors shrink-0">
-                        <i class="ph-bold ph-x"></i>
+                    <button type="button" @click="closeModal" class="w-11 h-11 bg-surface-muted text-muted rounded-full flex items-center justify-center hover:bg-danger-50 hover:text-danger-700 active:scale-[0.98] transition-[background-color,color,transform] duration-150 shrink-0">
+                        <i class="ph-bold ph-x text-lg"></i>
                     </button>
                 </div>
 
                 <!-- Toolbar Filters -->
-                <div class="bg-white px-5 py-4 border-b border-slate-100 shrink-0 flex flex-row flex-wrap gap-2 items-center justify-between">
+                <div class="bg-surface px-5 py-3.5 border-b border-line shrink-0 flex flex-row flex-wrap gap-2 items-center justify-between">
                     <div class="flex flex-wrap gap-2 items-center">
-                        <select v-model="filterType" class="px-3 py-2 rounded-xl bg-slate-50 border border-slate-200 text-xs font-bold text-slate-700 outline-none focus:ring-2 focus:ring-teal-300 cursor-pointer">
+                        <select v-model="filterType" class="min-h-[44px] px-3 py-2 rounded-xl bg-surface-subtle border border-line text-xs font-bold text-ink-body outline-none focus:border-brand-500 focus:ring-2 focus:ring-brand-100 cursor-pointer">
                             <option value="all">Semua</option>
                             <option value="month">Per Bulan</option>
                             <option value="date">Tanggal</option>
                         </select>
-                        <input v-if="filterType === 'month'" type="month" v-model="filterMonth" class="px-3 py-2 rounded-xl bg-slate-50 border border-slate-200 text-xs font-bold text-slate-700 outline-none focus:ring-2 focus:ring-teal-300 slide-left">
-                        <input v-if="filterType === 'date'" type="date" v-model="filterDate" class="px-3 py-2 rounded-xl bg-slate-50 border border-slate-200 text-xs font-bold text-slate-700 outline-none focus:ring-2 focus:ring-teal-300 slide-left">
+                        <input v-if="filterType === 'month'" type="month" v-model="filterMonth" class="min-h-[44px] px-3 py-2 rounded-xl bg-surface-subtle border border-line text-xs font-bold text-ink-body outline-none focus:border-brand-500 focus:ring-2 focus:ring-brand-100 fade-in">
+                        <input v-if="filterType === 'date'" type="date" v-model="filterDate" class="min-h-[44px] px-3 py-2 rounded-xl bg-surface-subtle border border-line text-xs font-bold text-ink-body outline-none focus:border-brand-500 focus:ring-2 focus:ring-brand-100 fade-in">
                         
-                        <select v-model="filterPayment" class="px-3 py-2 rounded-xl bg-slate-50 border border-slate-200 text-xs font-bold text-slate-700 outline-none focus:ring-2 focus:ring-teal-300 cursor-pointer" :class="filterPayment !== 'all' ? 'border-teal-400 bg-teal-50/50 text-teal-800' : ''">
+                        <select v-model="filterPayment" class="min-h-[44px] px-3 py-2 rounded-xl bg-surface-subtle border border-line text-xs font-bold text-ink-body outline-none focus:border-brand-500 focus:ring-2 focus:ring-brand-100 cursor-pointer" :class="filterPayment !== 'all' ? 'border-brand-500 bg-brand-50 text-brand-700' : ''">
                             <option value="all">Semua Bayar</option>
                             <option value="Belum Lunas">Belum Lunas</option>
                             <option value="Lunas">Lunas</option>
@@ -317,11 +318,11 @@ const resolveLayananName = (nama) => {
                     </div>
 
                     <div class="flex gap-2 shrink-0">
-                        <button type="button" @click="exportHistory('pdf')" :disabled="isExporting" class="flex items-center justify-center bg-white text-rose-500 border border-rose-100 shadow-sm hover:bg-rose-50 rounded-xl px-4 py-2 text-[0.6875rem] font-black transition-all active:scale-95 disabled:opacity-50">
+                        <button type="button" @click="exportHistory('pdf')" :disabled="isExporting" class="min-h-[44px] flex items-center justify-center bg-surface text-danger-700 border border-danger-200 shadow-xs hover:bg-danger-50 rounded-xl px-4 py-2 text-xs font-black transition-[background-color,transform] duration-150 active:scale-[0.98] disabled:opacity-50">
                             <i v-if="isExporting" class="ph-bold ph-spinner animate-spin text-sm mr-1.5"></i>
                             <i v-else class="ph-bold ph-file-pdf text-sm mr-1.5"></i> PDF
                         </button>
-                        <button type="button" @click="exportHistory('wa')" :disabled="isExporting" class="flex items-center justify-center bg-gradient-to-r from-emerald-400 to-emerald-500 text-white shadow-sm hover:from-emerald-500 hover:to-emerald-600 rounded-xl px-4 py-2 text-[0.6875rem] font-black transition-all active:scale-95 disabled:opacity-50">
+                        <button type="button" @click="exportHistory('wa')" :disabled="isExporting" class="min-h-[44px] flex items-center justify-center bg-success-700 text-white shadow-xs hover:bg-success-800 rounded-xl px-4 py-2 text-xs font-black transition-[background-color,transform] duration-150 active:scale-[0.98] disabled:opacity-50">
                             <i v-if="isExporting" class="ph-bold ph-spinner animate-spin text-sm mr-1.5"></i>
                             <i v-else class="ph-bold ph-whatsapp-logo text-sm mr-1.5"></i> WA
                         </button>
@@ -329,63 +330,64 @@ const resolveLayananName = (nama) => {
                 </div>
                 
                 <!-- List Transactions -->
-                <div class="overflow-y-auto flex-1 p-4 sm:p-5 bg-slate-50 w-full relative space-y-3">
-                    <div v-if="filteredTransactions.length === 0" class="flex flex-col items-center justify-center py-12 opacity-50 h-full">
-                        <i class="ph-duotone ph-receipt text-6xl mb-3 text-slate-400"></i>
-                        <p class="text-sm font-bold text-slate-500">Tidak ada transaksi ditemukan.</p>
+                <div class="overflow-y-auto flex-1 p-4 sm:p-5 bg-surface-subtle w-full relative space-y-3">
+                    <div v-if="filteredTransactions.length === 0" class="flex flex-col items-center justify-center py-12 h-full">
+                        <i class="ph-duotone ph-receipt text-6xl mb-3 text-muted"></i>
+                        <p class="text-sm font-bold text-muted">Tidak ada transaksi ditemukan.</p>
                     </div>
                     
-                    <div v-for="tx in filteredTransactions" :key="tx.ID" @click="viewTx(tx)" class="bg-white p-4 border border-slate-200 rounded-2xl cursor-pointer hover:bg-slate-100 hover:border-teal-300 transition-all shadow-sm active:scale-95 group">
+                    <div v-for="tx in filteredTransactions" :key="tx.ID" @click="viewTx(tx)" class="bg-surface p-4 border border-line rounded-2xl cursor-pointer hover:bg-surface-muted hover:border-brand-300 transition-[background-color,border-color,transform] duration-150 shadow-xs active:scale-[0.98] group">
                         <div class="flex justify-between items-center mb-2">
-                            <span class="text-[0.625rem] font-bold text-slate-500 font-mono tracking-widest">{{ tx['No Nota'] || tx.ID }}</span>
-                            <span class="text-[0.625rem] font-bold text-slate-400 group-hover:text-teal-600 transition-colors flex items-center">
+                            <span class="text-[0.6875rem] font-bold text-muted font-mono tracking-widest num-tabular">{{ tx['No Nota'] || tx.ID }}</span>
+                            <span class="text-[0.6875rem] font-bold text-muted group-hover:text-brand-700 transition-colors duration-150 flex items-center num-tabular">
                                 <i class="ph-bold ph-calendar-blank mr-1"></i> {{ (tx['Waktu Masuk'] || '-').split(' ')[0] }}
                             </span>
                         </div>
                         <div class="flex justify-between items-start mb-3">
-                            <p class="text-[0.75rem] font-bold text-slate-700 leading-snug w-2/3 pr-2">{{ resolveLayananName(tx['Layanan']) }}</p>
-                            <p class="text-[0.875rem] font-black text-slate-800 w-1/3 text-right shrink-0">Rp {{ formatRupiah(tx['Total Harga']) }}</p>
+                            <p class="text-xs font-bold text-ink-body leading-snug w-2/3 pr-2">{{ resolveLayananName(tx['Layanan']) }}</p>
+                            <p class="text-sm font-black text-ink w-1/3 text-right shrink-0 num-tabular">Rp {{ formatRupiah(tx['Total Harga']) }}</p>
                         </div>
                         <div class="flex justify-between items-center">
                             <div class="flex gap-2 items-center">
                                 <!-- Pembayaran Badge -->
-                                <span class="px-2 py-0.5 rounded-md text-[0.5625rem] font-black uppercase tracking-wide" 
+                                <span class="badge-chip text-[0.625rem]" 
                                       :class="{
-                                          'bg-emerald-50 text-emerald-600 border border-emerald-200': tx['Pembayaran'] === 'Lunas',
-                                          'bg-amber-50 text-amber-600 border border-amber-200': tx['Pembayaran'] === 'DP',
-                                          'bg-indigo-50 text-indigo-600 border border-indigo-200': tx['Pembayaran'] === 'Potong Kuota',
-                                          'bg-red-50 text-red-500 border border-red-200': !['Lunas','DP','Potong Kuota'].includes(tx['Pembayaran'])
+                                          'badge-success': tx['Pembayaran'] === 'Lunas',
+                                          'badge-warning': tx['Pembayaran'] === 'DP',
+                                          'badge-brand': tx['Pembayaran'] === 'Potong Kuota',
+                                          'badge-danger': !['Lunas','DP','Potong Kuota'].includes(tx['Pembayaran'])
                                       }">
                                     {{ tx['Pembayaran'] || 'Belum Lunas' }}
                                 </span>
                                 <!-- Status Badge -->
-                                <span class="px-2 py-0.5 rounded-md text-[0.5625rem] font-black uppercase tracking-wide"
+                                <span class="badge-chip text-[0.625rem]"
                                       :class="{
-                                          'bg-amber-100 text-amber-700 border border-amber-200': tx.Status === 'Proses',
-                                          'bg-emerald-100 text-emerald-700 border border-emerald-200': tx.Status === 'Selesai',
-                                          'bg-blue-100 text-blue-700 border border-blue-200': !['Proses','Selesai'].includes(tx.Status)
+                                          'badge-warning': tx.Status === 'Proses',
+                                          'badge-success': tx.Status === 'Selesai',
+                                          'badge-danger': tx.Status === 'Batal',
+                                          'badge-info': !['Proses','Selesai','Batal'].includes(tx.Status)
                                       }">
                                     {{ tx.Status }}
                                 </span>
                             </div>
-                            <i class="ph-bold ph-caret-right text-slate-300 group-hover:text-teal-500 transition-colors"></i>
+                            <i class="ph-bold ph-caret-right text-muted group-hover:text-brand-700 transition-colors duration-150"></i>
                         </div>
                     </div>
                 </div>
 
                 <!-- Footer Stats -->
-                <div class="p-4 sm:p-5 bg-white border-t border-slate-100 shrink-0 grid grid-cols-3 gap-2 sm:gap-3">
-                    <div class="bg-slate-50 rounded-xl p-2 sm:p-3 border border-slate-100 text-center">
-                        <p class="text-[0.5625rem] font-black text-slate-400 uppercase tracking-widest mb-1 truncate">Berat Kiloan</p>
-                        <p class="text-sm sm:text-base font-black text-slate-800">{{ totals.kg }} Kg</p>
+                <div class="p-4 sm:p-5 bg-surface border-t border-line shrink-0 grid grid-cols-3 gap-2 sm:gap-3">
+                    <div class="bg-surface-subtle rounded-xl p-2.5 sm:p-3 border border-line text-center">
+                        <p class="text-[0.625rem] font-extrabold text-muted uppercase tracking-widest mb-1 truncate">Berat Kiloan</p>
+                        <p class="text-sm sm:text-base font-black text-ink num-tabular">{{ totals.kg }} Kg</p>
                     </div>
-                    <div class="bg-slate-50 rounded-xl p-2 sm:p-3 border border-slate-100 text-center">
-                        <p class="text-[0.5625rem] font-black text-slate-400 uppercase tracking-widest mb-1 truncate">Satuan</p>
-                        <p class="text-sm sm:text-base font-black text-slate-800">{{ totals.pcs }} Pcs</p>
+                    <div class="bg-surface-subtle rounded-xl p-2.5 sm:p-3 border border-line text-center">
+                        <p class="text-[0.625rem] font-extrabold text-muted uppercase tracking-widest mb-1 truncate">Satuan</p>
+                        <p class="text-sm sm:text-base font-black text-ink num-tabular">{{ totals.pcs }} Pcs</p>
                     </div>
-                    <div class="rounded-xl p-2 sm:p-3 border text-center transition-colors" :class="filterPayment === 'Belum Lunas' ? 'bg-rose-50 border-rose-100' : 'bg-teal-50 border-teal-100'">
-                        <p class="text-[0.5625rem] font-black uppercase tracking-widest mb-1 truncate" :class="filterPayment === 'Belum Lunas' ? 'text-rose-500' : 'text-teal-500'">{{ filterPayment === 'Belum Lunas' ? 'Total Tagihan' : 'Total Biaya' }}</p>
-                        <p class="text-sm sm:text-base font-black truncate" :class="filterPayment === 'Belum Lunas' ? 'text-rose-600' : 'text-teal-700'">Rp {{ formatRupiah(totals.rp) }}</p>
+                    <div class="rounded-xl p-2.5 sm:p-3 border text-center transition-colors duration-150" :class="filterPayment === 'Belum Lunas' ? 'bg-danger-50 border-danger-200' : 'bg-brand-50 border-brand-200'">
+                        <p class="text-[0.625rem] font-extrabold uppercase tracking-widest mb-1 truncate" :class="filterPayment === 'Belum Lunas' ? 'text-danger-700' : 'text-brand-700'">{{ filterPayment === 'Belum Lunas' ? 'Total Tagihan' : 'Total Biaya' }}</p>
+                        <p class="text-sm sm:text-base font-black truncate num-tabular" :class="filterPayment === 'Belum Lunas' ? 'text-danger-700' : 'text-brand-700'">Rp {{ formatRupiah(totals.rp) }}</p>
                     </div>
                 </div>
             </div>
@@ -461,14 +463,9 @@ const resolveLayananName = (nama) => {
             </div>
 
         </div>
+        </Transition>
     </Teleport>
 </template>
 
 <style scoped>
-.fade-in { animation: fadeIn 0.2s ease-out forwards; }
-.slide-up { animation: slideUp 0.3s cubic-bezier(0.16, 1, 0.3, 1) forwards; }
-.slide-left { animation: slideLeft 0.2s ease-out forwards; }
-@keyframes fadeIn { from { opacity: 0; } to { opacity: 1; } }
-@keyframes slideUp { from { transform: translateY(20px); opacity: 0; } to { transform: translateY(0); opacity: 1; } }
-@keyframes slideLeft { from { transform: translateX(10px); opacity: 0; } to { transform: translateX(0); opacity: 1; } }
 </style>

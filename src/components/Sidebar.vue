@@ -87,41 +87,41 @@ const isActivePath = (path) => {
 
 <template>
     <!-- BACKDROP -->
-    <div v-if="isOpen" @click="emit('close')" class="fixed inset-0 bg-slate-900/40 backdrop-blur-[2px] z-[50] transition-opacity duration-300 md:hidden"></div>
+    <div v-if="isOpen" @click="emit('close')" class="fixed inset-0 bg-ink/60 z-[50] transition-opacity duration-200 md:hidden"></div>
     
-    <aside :class="['bg-white w-[260px] h-full shadow-[4px_0_24px_rgba(0,0,0,0.08)] flex flex-col transition-transform duration-300 ease-in-out transform absolute md:relative z-[60] shrink-0', isOpen ? 'translate-x-0' : '-translate-x-full md:translate-x-0']">
-        <div class="h-20 py-3 flex items-center justify-center px-4 border-b border-slate-100 shrink-0 gap-3 w-full">
-            <button @click="emit('close')" class="md:hidden absolute left-4 w-10 h-10 bg-slate-100 text-slate-600 rounded-xl flex items-center justify-center hover:bg-slate-200 transition-colors active:scale-95 shrink-0">
+    <aside :class="['bg-surface w-[260px] h-full border-r border-line shadow-md md:shadow-none flex flex-col transition-transform duration-200 ease-smooth transform absolute md:relative z-[60] shrink-0', isOpen ? 'translate-x-0' : '-translate-x-full md:translate-x-0']">
+        <div class="h-20 py-3 flex items-center justify-center px-4 border-b border-line shrink-0 gap-3 w-full">
+            <button @click="emit('close')" class="md:hidden absolute left-4 w-11 h-11 bg-surface-muted text-muted rounded-xl flex items-center justify-center hover:bg-line active:scale-[0.98] transition-[background-color,transform] duration-150 shrink-0">
                 <i class="ph-bold ph-list text-xl"></i>
             </button>
             <div class="flex items-center justify-center overflow-hidden min-w-0 px-1">
                 <div class="font-black tracking-tight text-center leading-tight uppercase flex flex-col items-center">
-                    <span class="text-teal-500 text-xl md:text-2xl">WAROENK</span>
-                    <span class="text-slate-800 text-lg md:text-xl -mt-1">LAUNDRY</span>
+                    <span class="text-brand-600 text-xl md:text-2xl">WAROENK</span>
+                    <span class="text-ink text-lg md:text-xl -mt-1">LAUNDRY</span>
                 </div>
             </div>
         </div>
         
-        <div class="flex-1 overflow-y-auto py-6 px-4 space-y-6">
+        <div class="flex-1 overflow-y-auto py-5 px-4 space-y-5">
             <div v-for="group in menuGroups" :key="group.title">
-                <h3 class="text-[0.625rem] font-black text-slate-400 uppercase tracking-widest mb-3 px-2">{{ group.title }}</h3>
-                <div class="space-y-1">
-                    <router-link v-for="item in group.items" :key="item.name" :to="item.path" @click="emit('close')" :class="['flex items-center px-4 py-3.5 rounded-2xl cursor-pointer transition-all duration-300 group font-bold', isActivePath(item.path) ? 'bg-teal-500 text-white shadow-lg shadow-teal-500/30' : 'text-slate-600 hover:bg-teal-500 hover:text-white hover:shadow-lg hover:shadow-teal-500/30']">
-                        <i :class="['ph-bold text-xl mr-3', item.icon, isActivePath(item.path) ? 'text-white' : 'text-slate-400 group-hover:text-white transition-colors']"></i>
+                <h3 class="text-[0.6875rem] font-extrabold text-muted uppercase tracking-widest mb-2.5 px-2">{{ group.title }}</h3>
+                <div class="space-y-2">
+                    <router-link v-for="item in group.items" :key="item.name" :to="item.path" @click="emit('close')" :class="['min-h-[44px] flex items-center px-4 py-2.5 rounded-xl cursor-pointer transition-[background-color,color,transform] duration-150 ease-smooth group font-bold active:scale-[0.98]', isActivePath(item.path) ? 'bg-brand-700 text-white shadow-xs' : 'text-muted hover:bg-brand-50 hover:text-brand-700 active:bg-brand-100']">
+                        <i :class="['ph-bold text-xl mr-3 transition-colors duration-150', item.icon, isActivePath(item.path) ? 'text-white' : 'text-muted group-hover:text-brand-700']"></i>
                         <span class="text-[0.8125rem] tracking-wide">{{ item.name }}</span>
                     </router-link>
                 </div>
             </div>
         </div>
         
-        <div class="p-4 border-t border-slate-100 bg-slate-50/50 shrink-0">
-            <div class="flex items-center px-3 py-2 rounded-2xl bg-white shadow-sm border border-slate-100">
-                <div class="w-10 h-10 rounded-xl bg-slate-800 flex items-center justify-center text-white font-black mr-3 uppercase">{{ userProfileAvatar }}</div>
+        <div class="p-4 border-t border-line bg-surface-subtle shrink-0">
+            <div class="flex items-center px-3 py-2 rounded-2xl bg-surface shadow-xs border border-line gap-2">
+                <div class="w-10 h-10 rounded-xl bg-ink flex items-center justify-center text-white font-black uppercase shrink-0">{{ userProfileAvatar }}</div>
                 <div class="flex-1 overflow-hidden">
-                    <p class="text-sm font-bold text-slate-800 capitalize truncate">{{ userProfileName }}</p>
-                    <p class="text-[0.625rem] font-black text-slate-500 tracking-wider">ROLE: {{ userProfileRole.toUpperCase() }}</p>
+                    <p class="text-sm font-bold text-ink capitalize truncate">{{ userProfileName }}</p>
+                    <p class="text-[0.625rem] font-extrabold text-muted tracking-wider">ROLE: {{ userProfileRole.toUpperCase() }}</p>
                 </div>
-                <button @click="logout" title="Logout" class="w-8 h-8 flex items-center justify-center rounded-lg hover:bg-rose-50 text-slate-400 hover:text-rose-500 transition-colors">
+                <button @click="logout" title="Logout" class="w-11 h-11 flex items-center justify-center rounded-xl hover:bg-danger-50 text-muted hover:text-danger-700 active:scale-[0.98] transition-[background-color,color,transform] duration-150 shrink-0">
                     <i class="ph-bold ph-sign-out text-lg"></i>
                 </button>
             </div>

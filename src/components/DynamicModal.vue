@@ -48,16 +48,17 @@ const saveModal = () => {
 
 <template>
     <Teleport to="body">
-        <div v-if="isOpen" class="fixed inset-0 z-[99999] flex items-center justify-center fade-in">
+        <Transition name="modal-fade">
+        <div v-if="isOpen" class="fixed inset-0 z-[99999] flex items-center justify-center p-4">
         <!-- Backdrop -->
-        <div class="absolute inset-0 bg-slate-900/40 backdrop-blur-sm" @click="closeModal"></div>
+        <div class="absolute inset-0 bg-ink/60" @click="closeModal"></div>
         
         <!-- Modal Panel -->
-        <div class="relative bg-white rounded-2xl shadow-xl w-full max-w-lg mx-4 flex flex-col overflow-hidden slide-up">
+        <div class="modal-panel relative bg-surface rounded-2xl shadow-md border border-line w-full max-w-lg flex flex-col overflow-hidden">
             <!-- Header -->
-            <div class="px-6 py-4 border-b border-slate-100 flex justify-between items-center bg-slate-50/50">
-                <h3 class="text-lg font-bold text-slate-800">{{ title }}</h3>
-                <button @click="closeModal" class="text-slate-400 hover:text-slate-600 transition-colors">
+            <div class="px-6 py-4 border-b border-line flex justify-between items-center bg-surface-subtle">
+                <h3 class="text-lg font-bold text-ink">{{ title }}</h3>
+                <button @click="closeModal" class="w-11 h-11 rounded-full flex items-center justify-center text-muted hover:text-ink hover:bg-surface-muted active:scale-[0.98] transition-[background-color,color,transform] duration-150">
                     <i class="ph-bold ph-x text-xl"></i>
                 </button>
             </div>
@@ -66,20 +67,20 @@ const saveModal = () => {
             <div class="p-6 overflow-y-auto max-h-[70vh] flex flex-col gap-4">
                 <template v-for="field in fields" :key="field.key">
                     <div v-if="!field.hidden" class="flex flex-col gap-1.5">
-                        <label class="text-xs font-bold text-slate-600 uppercase tracking-wide">{{ field.label || field.key }}</label>
+                        <label class="text-xs font-bold text-ink-body uppercase tracking-wide">{{ field.label || field.key }}</label>
                         
                         <textarea v-if="field.type === 'textarea'"
                             v-model="formData[field.key]"
                             rows="3"
                             :disabled="isViewOnly"
-                            :class="{'bg-slate-100 cursor-not-allowed text-slate-500': isViewOnly}"
-                            class="w-full px-4 py-2.5 rounded-xl border border-slate-200 text-sm font-semibold text-slate-700 focus:outline-none focus:border-teal-400 focus:ring-1 focus:ring-teal-400 transition-all"></textarea>
+                            :class="{'bg-surface-muted cursor-not-allowed text-muted': isViewOnly}"
+                            class="w-full px-4 py-2.5 rounded-xl border border-line text-sm font-semibold text-ink-body focus:outline-none focus:border-brand-500 focus:ring-2 focus:ring-brand-100 transition-[border-color,box-shadow] duration-150"></textarea>
                         
                         <select v-else-if="field.type === 'select'"
                             v-model="formData[field.key]"
                             :disabled="isViewOnly"
-                            :class="{'bg-slate-100 cursor-not-allowed text-slate-500': isViewOnly}"
-                            class="w-full px-4 py-2.5 rounded-xl border border-slate-200 text-sm font-semibold text-slate-700 focus:outline-none focus:border-teal-400 focus:ring-1 focus:ring-teal-400 transition-all">
+                            :class="{'bg-surface-muted cursor-not-allowed text-muted': isViewOnly}"
+                            class="w-full min-h-[44px] px-4 py-2.5 rounded-xl border border-line text-sm font-semibold text-ink-body focus:outline-none focus:border-brand-500 focus:ring-2 focus:ring-brand-100 transition-[border-color,box-shadow] duration-150">
                             <option value="" disabled>-- Pilih {{ field.key }} --</option>
                             <option v-for="opt in field.options" :key="opt" :value="opt">{{ opt }}</option>
                         </select>
@@ -90,39 +91,28 @@ const saveModal = () => {
                             :disabled="isViewOnly || field.disabled"
                             :placeholder="field.placeholder || ''"
                             :autocomplete="field.type === 'password' ? 'new-password' : 'off'"
-                            :class="{'bg-slate-100 cursor-not-allowed text-slate-500': isViewOnly || field.disabled}"
-                            class="w-full px-4 py-2.5 rounded-xl border border-slate-200 text-sm font-semibold text-slate-700 focus:outline-none focus:border-teal-400 focus:ring-1 focus:ring-teal-400 transition-all" />
+                            :class="{'bg-surface-muted cursor-not-allowed text-muted': isViewOnly || field.disabled}"
+                            class="w-full min-h-[44px] px-4 py-2.5 rounded-xl border border-line text-sm font-semibold text-ink-body focus:outline-none focus:border-brand-500 focus:ring-2 focus:ring-brand-100 transition-[border-color,box-shadow] duration-150" />
 
-                        <p v-if="field.hint" class="text-[0.6875rem] font-medium text-slate-400 leading-snug">{{ field.hint }}</p>
+                        <p v-if="field.hint" class="text-[0.6875rem] font-medium text-muted leading-snug">{{ field.hint }}</p>
                     </div>
                 </template>
             </div>
             
             <!-- Footer -->
-            <div class="px-6 py-4 border-t border-slate-100 flex justify-end gap-3 bg-slate-50/50">
-                <button @click="closeModal" class="px-5 py-2.5 rounded-xl text-sm font-bold text-slate-600 bg-white border border-slate-200 hover:bg-slate-50 transition-colors">
+            <div class="px-6 py-4 border-t border-line flex justify-end gap-2.5 bg-surface-subtle">
+                <button @click="closeModal" class="min-h-[44px] px-5 py-2.5 rounded-xl text-sm font-bold text-ink-body bg-surface border border-line hover:bg-surface-muted active:scale-[0.98] transition-[background-color,transform] duration-150">
                     Tutup
                 </button>
-                <button v-if="!isViewOnly" @click="saveModal" class="px-5 py-2.5 rounded-xl text-sm font-bold text-white bg-teal-500 hover:bg-teal-600 shadow-[0_4px_12px_-2px_rgba(20,184,166,0.4)] transition-all flex items-center gap-2 active:scale-95">
+                <button v-if="!isViewOnly" @click="saveModal" class="ui-btn-brand px-5 text-sm gap-2">
                     <i class="ph-bold ph-floppy-disk text-base"></i> Simpan
                 </button>
             </div>
         </div>
         </div>
+        </Transition>
     </Teleport>
 </template>
 
 <style scoped>
-.fade-in { animation: fadeIn 0.2s ease-out forwards; }
-.slide-up { animation: slideUp 0.3s cubic-bezier(0.16, 1, 0.3, 1) forwards; }
-
-@keyframes fadeIn {
-    from { opacity: 0; }
-    to { opacity: 1; }
-}
-
-@keyframes slideUp {
-    from { opacity: 0; transform: translateY(20px) scale(0.95); }
-    to { opacity: 1; transform: translateY(0) scale(1); }
-}
 </style>
