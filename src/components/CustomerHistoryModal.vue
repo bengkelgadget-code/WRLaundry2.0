@@ -4,6 +4,8 @@ import { useAppStore } from '../stores/useAppStore';
 import { Capacitor } from '@capacitor/core';
 import { Share } from '@capacitor/share';
 import { Filesystem, Directory } from '@capacitor/filesystem';
+import html2canvas from 'html2canvas';
+import { jsPDF } from 'jspdf';
 
 const props = defineProps({
     isOpen: { type: Boolean, default: false },
@@ -128,28 +130,6 @@ const formatRupiah = (angka) => {
     return new Intl.NumberFormat('id-ID').format(angka || 0);
 };
 
-const loadScript = (src, checkVar) => {
-    return new Promise((resolve, reject) => {
-        if (window[checkVar]) {
-            resolve();
-            return;
-        }
-        const s = document.createElement('script');
-        s.src = src;
-        s.onload = resolve;
-        s.onerror = reject;
-        document.head.appendChild(s);
-    });
-};
-
-watch(() => props.isOpen, (val) => {
-    if (val) {
-        // Preload library begitu modal dibuka agar saat tombol WA/PDF ditekan prosesnya instan dan tidak melanggar batas waktu User Activation HP Android
-        loadScript('https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js', 'html2canvas').catch(() => {});
-        loadScript('https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js', 'jspdf').catch(() => {});
-    }
-}, { immediate: true });
-
 const showToast = (msg) => {
     alert(msg); // fallback toast
 };
@@ -163,11 +143,6 @@ const exportHistory = async (type) => {
     isExporting.value = true;
     
     try {
-        await loadScript('https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js', 'html2canvas');
-        if (type === 'pdf') {
-            await loadScript('https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js', 'jspdf');
-        }
-
         // Tunggu komponen dirender
         await nextTick();
 
@@ -177,7 +152,7 @@ const exportHistory = async (type) => {
         // Setup hidden container style for rendering
         container.style.display = 'block';
         
-        const canvas = await window.html2canvas(container, { scale: 2, useCORS: true, backgroundColor: '#ffffff' });
+        const canvas = await html2canvas(container, { scale: 2, useCORS: true, backgroundColor: '#ffffff' });
         
         // Hide again
         container.style.display = 'none';
@@ -253,7 +228,6 @@ const exportHistory = async (type) => {
 
         } else if (type === 'pdf') {
             const fileName = 'Laporan_' + customerName.value.replace(/ /g, '_') + '.pdf';
-            const jsPDF = window.jspdf.jsPDF;
             const pdf = new jsPDF('p', 'mm', 'a4');
             const pdfWidth = pdf.internal.pageSize.getWidth();
             const pdfHeight = (canvas.height * pdfWidth) / canvas.width;

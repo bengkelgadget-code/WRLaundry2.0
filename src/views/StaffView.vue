@@ -413,6 +413,7 @@ const startScan = async () => {
                 </div>
                 
                 <div class="p-5 overflow-y-auto bg-slate-50 flex-1 w-full flex justify-center items-start" v-if="selectedTx">
+                    <!-- Aman dengan v-html karena seluruh nilai data di generateReceiptHTML telah di-escape via escapeHtml() -->
                     <div class="w-full max-w-[300px] bg-white p-4 shadow-sm border border-slate-200" v-html="generateReceiptHTML(selectedTx, store)"></div>
                 </div>
 
@@ -473,6 +474,7 @@ const startScan = async () => {
                 </div>
                 
                 <div class="p-5 overflow-y-auto bg-slate-50 flex-1 w-full flex justify-center items-start" v-if="savedTxPreview">
+                    <!-- Aman dengan v-html karena seluruh nilai data di generateReceiptHTML telah di-escape via escapeHtml() -->
                     <div class="w-full max-w-[300px] bg-white p-4 shadow-sm border border-slate-200" v-html="generateReceiptHTML(savedTxPreview, store)"></div>
                 </div>
 

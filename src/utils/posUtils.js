@@ -1,13 +1,33 @@
-export const appSettings = {
-    nama: "WAROENK LAUNDRY",
-    alamat: "Jl. Markisa No 52 Rt 05, Tenggarong"
-};
 import { Capacitor } from '@capacitor/core';
 import { BluetoothSerial } from '@e-is/capacitor-bluetooth-serial';
 import { Share } from '@capacitor/share';
 import { Filesystem, Directory } from '@capacitor/filesystem';
 import html2canvas from 'html2canvas';
 import { jsPDF } from 'jspdf';
+
+// Fungsi bersama untuk mencegah Stored XSS saat menyisipkan data ke HTML struk
+export const escapeHtml = (val) => {
+    if (val === null || val === undefined) return '';
+    return String(val)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+};
+
+const getStoreSettings = (store) => {
+    let pSetting = store?.appData?.pengaturan;
+    if (Array.isArray(pSetting)) pSetting = pSetting[0] || {};
+    else pSetting = pSetting || {};
+    return {
+        nama: String(pSetting.namaToko || pSetting['Nama Toko'] || 'Laundry').trim() || 'Laundry',
+        alamat: String(pSetting.alamatToko || pSetting['Alamat Toko'] || '').trim(),
+        noTelp: String(pSetting.noTelp || pSetting['No Telp'] || '').trim(),
+        logo: typeof pSetting.logo === 'string' ? pSetting.logo.trim() : '',
+        footerText: typeof pSetting.footerText === 'string' ? pSetting.footerText : ''
+    };
+};
 
 
 export const parseDateDMY = (dateStr) => {
@@ -116,29 +136,36 @@ export const generateReceiptHTML = (px, store) => {
         var arrHtml = [];
         items.forEach(function (item, index) {
             var isCoveredByQuota = false; var kgDeducted = 0;
-            if (pmbStatusVal === 'Potong Kuota' && item.satuan === 'Kg' && remainingKg > 0) { isCoveredByQuota = true; kgDeducted = Math.min(item.qty, remainingKg); remainingKg -= kgDeducted; }
+            var qtyNum = Number(item.qty) || 0;
+            var subNum = Number(item.subtotal) || 0;
+            if (pmbStatusVal === 'Potong Kuota' && item.satuan === 'Kg' && remainingKg > 0) { isCoveredByQuota = true; kgDeducted = Math.min(qtyNum, remainingKg); remainingKg -= kgDeducted; }
 
             var itemEst = item.estimasiSelesai ? String(item.estimasiSelesai) : '';
-            var estHtml = (!allSameDate && itemEst) ? ('<div style="font-size:9px; color:black; font-style: italic; margin-top:2px; margin-left:4px;">&gt; Selesai: ' + itemEst + '</div>') : '';
+            var estHtml = (!allSameDate && itemEst) ? ('<div style="font-size:9px; color:black; font-style: italic; margin-top:2px; margin-left:4px;">&gt; Selesai: ' + escapeHtml(itemEst) + '</div>') : '';
             var mb = (index < items.length - 1) ? '8px' : '4px';
+            var safeItemName = escapeHtml(item.nama || '');
+            var safeItemQty = escapeHtml(item.qty !== undefined ? item.qty : 0);
+            var safeItemSatuan = escapeHtml(item.satuan || '');
 
             if (isCoveredByQuota) {
-                arrHtml.push('<div style="margin-bottom:' + mb + ';"><div style="display:flex; justify-content:space-between; font-weight:bold; color:black;"><span>' + item.nama + '</span><span>-</span></div><div style="font-size:10px; color:black;">' + (Math.round(trackingSisaKuota * 100) / 100) + ' Kg - ' + item.qty + ' Kg = ' + (Math.round((trackingSisaKuota - item.qty) * 100) / 100) + ' Kg</div>' + estHtml + '</div>');
-                trackingSisaKuota -= item.qty;
+                arrHtml.push('<div style="margin-bottom:' + mb + ';"><div style="display:flex; justify-content:space-between; font-weight:bold; color:black;"><span>' + safeItemName + '</span><span>-</span></div><div style="font-size:10px; color:black;">' + (Math.round(trackingSisaKuota * 100) / 100) + ' Kg - ' + safeItemQty + ' Kg = ' + (Math.round((trackingSisaKuota - qtyNum) * 100) / 100) + ' Kg</div>' + estHtml + '</div>');
+                trackingSisaKuota -= qtyNum;
             } else {
-                arrHtml.push('<div style="margin-bottom:' + mb + ';"><div style="display:flex; justify-content:space-between; font-weight:bold; color:black;"><span>' + item.nama + '</span><span>Rp ' + Number(item.subtotal).toLocaleString('id-ID') + '</span></div><div style="font-size:10px; color:black;">' + item.qty + ' ' + item.satuan + ' x Rp ' + Number(item.subtotal / item.qty).toLocaleString('id-ID') + '</div>' + estHtml + '</div>');
+                var unitPrice = qtyNum > 0 ? (subNum / qtyNum) : 0;
+                arrHtml.push('<div style="margin-bottom:' + mb + ';"><div style="display:flex; justify-content:space-between; font-weight:bold; color:black;"><span>' + safeItemName + '</span><span>Rp ' + subNum.toLocaleString('id-ID') + '</span></div><div style="font-size:10px; color:black;">' + safeItemQty + ' ' + safeItemSatuan + ' x Rp ' + Number(unitPrice).toLocaleString('id-ID') + '</div>' + estHtml + '</div>');
             }
         });
         layananHTML = arrHtml.join('');
         if (allSameDate && firstFull) {
-            layananHTML += '<div style="font-size:10px; font-weight:bold; color:black; font-style: italic; margin-top:6px; text-align: left;">Selesai: ' + firstFull + '</div>';
+            layananHTML += '<div style="font-size:10px; font-weight:bold; color:black; font-style: italic; margin-top:6px; text-align: left;">Selesai: ' + escapeHtml(firstFull) + '</div>';
         }
     } else {
-        layananHTML = (px['Layanan'] || '').replace(/\+/g, '<br>');
+        layananHTML = escapeHtml(px['Layanan'] || '').replace(/\+/g, '<br>');
     }
 
     var dpAmount = Number(px['DP'] || 0); var sisaAmount = Number(px['Sisa Bayar'] !== undefined ? px['Sisa Bayar'] : totalHarga);
     if (pmbStatusVal === 'Lunas' || pmbStatusVal === 'Potong Kuota') { sisaAmount = 0; }
+    diskonTx = Number(diskonTx) || 0;
 
     var paymentHTML = '<table width="100%" style="font-size: 11px; border-collapse: collapse; color: black; margin-top: 8px;">';
     var usedQuota = (pmbStatusVal === 'Potong Kuota' || kgTerpakaiTx > 0);
@@ -151,7 +178,7 @@ export const generateReceiptHTML = (px, store) => {
         paymentHTML += '<tr><td style="text-align:left; font-weight:900; font-size:13px; padding-top:6px; color:black;">TOTAL:</td><td style="text-align:right; font-weight:900; font-size:13px; padding-top:6px; color:black;">Rp ' + totalHarga.toLocaleString('id-ID') + '</td></tr>';
 
         var statusTagihan = pmbStatusVal; if (statusTagihan === 'Potong Kuota' && totalHarga > 0) statusTagihan = 'Belum Lunas';
-        paymentHTML += '<tr><td style="text-align:left; padding:2px 0; padding-top:4px;">Status Bayar:</td><td style="text-align:right; font-weight:bold; padding:2px 0; padding-top:4px;">' + statusTagihan + '</td></tr>';
+        paymentHTML += '<tr><td style="text-align:left; padding:2px 0; padding-top:4px;">Status Bayar:</td><td style="text-align:right; font-weight:bold; padding:2px 0; padding-top:4px;">' + escapeHtml(statusTagihan) + '</td></tr>';
         if (statusTagihan === 'DP') {
             paymentHTML += '<tr><td style="text-align:left; padding:2px 0;">DP:</td><td style="text-align:right; padding:2px 0;">Rp ' + dpAmount.toLocaleString('id-ID') + '</td></tr>';
         }
@@ -166,43 +193,49 @@ export const generateReceiptHTML = (px, store) => {
     var nameFontSize = nameFontSizeNum + 'px';
     var sisaFontSize = (nameFontSizeNum - 2) + 'px';
 
-    var pSettingHtml = store?.appData?.pengaturan;
-    if (Array.isArray(pSettingHtml)) pSettingHtml = pSettingHtml[0] || {};
-    else pSettingHtml = pSettingHtml || {};
-    var htmlWA = pSettingHtml.noTelp || pSettingHtml['No Telp'] || '';
-    var htmlAlamat = pSettingHtml.alamatToko || pSettingHtml['Alamat Toko'] || appSettings.alamat;
-    var htmlNama = pSettingHtml.namaToko || pSettingHtml['Nama Toko'] || appSettings.nama;
-    var htmlLogo = typeof pSettingHtml.logo === 'string' ? pSettingHtml.logo.trim() : '';
+    var storeInfo = getStoreSettings(store);
+    var htmlWA = storeInfo.noTelp;
+    var htmlAlamat = storeInfo.alamat;
+    var htmlNama = storeInfo.nama;
+    var htmlLogo = storeInfo.logo;
+    var footerText = storeInfo.footerText;
+    var safeKeterangan = String(px['Keterangan'] || '').trim();
 
-    var finalHtml = '<style>@import url("https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,200..800&display=swap");</style>';
-    finalHtml += '<div style="font-family: monospace; color: black; font-size: 11px; width: 100%;">';
+    // Font lokal tanpa @import CDN agar struk berfungsi cepat dan normal saat offline
+    var finalHtml = '<div style="font-family: monospace; color: black; font-size: 11px; width: 100%;">';
     finalHtml += '<div style="text-align: center; margin: 18px 0 8px 0; padding-bottom:4px;">';
     if (htmlLogo && (/^data:image\/(png|jpeg|jpg|webp|gif);base64,/i.test(htmlLogo) || /^https?:\/\//i.test(htmlLogo))) {
-        finalHtml += '<div style="margin: 0 auto 6px auto; text-align: center;"><img src="' + htmlLogo.replace(/"/g, '&quot;') + '" alt="Logo Toko" style="max-width: 72px; max-height: 72px; object-fit: contain; display: inline-block;" /></div>';
+        finalHtml += '<div style="margin: 0 auto 6px auto; text-align: center;"><img src="' + escapeHtml(htmlLogo) + '" alt="Logo Toko" style="max-width: 72px; max-height: 72px; object-fit: contain; display: inline-block;" /></div>';
     }
-    finalHtml += '<h2 style="margin:0 0 6px 0; font-size:' + nameFontSize + '; font-weight:900; letter-spacing:1px; color:black; font-family:\'Bricolage Grotesque\', sans-serif;">' + htmlNama.toUpperCase() + '</h2>';
-    finalHtml += '<p style="margin:0; font-size:10px; color:black; line-height:1.3; white-space: normal; word-wrap: break-word; text-align: center;">' + htmlAlamat + '</p>';
+    finalHtml += '<h2 style="margin:0 0 6px 0; font-size:' + nameFontSize + '; font-weight:900; letter-spacing:1px; color:black; font-family:sans-serif;">' + escapeHtml(htmlNama.toUpperCase()) + '</h2>';
+    if (htmlAlamat) {
+        finalHtml += '<p style="margin:0; font-size:10px; color:black; line-height:1.3; white-space: normal; word-wrap: break-word; text-align: center;">' + escapeHtml(htmlAlamat) + '</p>';
+    }
     if (htmlWA) {
-        finalHtml += '<p style="margin:2px 0 0 0; font-size:10px; color:black; font-weight:bold; text-align: center;">WA: ' + htmlWA + '</p>';
+        finalHtml += '<p style="margin:2px 0 0 0; font-size:10px; color:black; font-weight:bold; text-align: center;">WA: ' + escapeHtml(htmlWA) + '</p>';
     }
     finalHtml += '</div>';
     finalHtml += '<div style="border-top: 1px dashed black; border-bottom: 1px dashed black; height: 2px; margin: 6px 0;"></div>';
     finalHtml += '<table width="100%" style="font-size:11px; color:black; margin-bottom:6px; font-weight:bold;">';
-    finalHtml += '<tr><td width="25%">Tgl</td><td width="5%">:</td><td>' + tglMasuk + '</td></tr>';
-    finalHtml += '<tr><td>Kasir</td><td>:</td><td>' + kasirName + '</td></tr>';
-    finalHtml += '<tr><td>No. Nota</td><td>:</td><td>' + (px['No Nota'] || '-') + '</td></tr>';
+    finalHtml += '<tr><td width="25%">Tgl</td><td width="5%">:</td><td>' + escapeHtml(tglMasuk) + '</td></tr>';
+    finalHtml += '<tr><td>Kasir</td><td>:</td><td>' + escapeHtml(kasirName) + '</td></tr>';
+    finalHtml += '<tr><td>No. Nota</td><td>:</td><td>' + escapeHtml(px['No Nota'] || '-') + '</td></tr>';
     finalHtml += '</table>';
     finalHtml += '<div style="text-align: center; margin: 18px 0 8px 0;">';
-    finalHtml += '<h1 style="margin:0; font-size:' + nameFontSize + '; font-weight:900; color:black; line-height:1.1; word-wrap:break-word;">' + nameCust + '</h1>';
+    finalHtml += '<h1 style="margin:0; font-size:' + nameFontSize + '; font-weight:900; color:black; line-height:1.1; word-wrap:break-word;">' + escapeHtml(nameCust) + '</h1>';
     finalHtml += '</div>';
     finalHtml += '<div style="border-bottom: 1px dashed black; margin: 6px 0;"></div>';
     finalHtml += '<div style="font-size:11px; line-height:1.6; color:black;">' + layananHTML + '</div>';
     finalHtml += paymentHTML;
 
+    if (safeKeterangan) {
+        finalHtml += '<div style="font-size:10px; color:black; margin-top:6px; word-wrap:break-word;">Ket: ' + escapeHtml(safeKeterangan) + '</div>';
+    }
+
     if (!isPureMember && !usedQuota) {
         finalHtml += '<div style="border-top: 1px dashed black; border-bottom: 1px dashed black; padding: 6px 0; margin: 12px 0; text-align: center;">';
         finalHtml += '<div style="font-size: 11px; font-weight: bold; color: black; margin-bottom: 2px;">SISA BAYAR</div>';
-        finalHtml += '<div style="font-size: ' + sisaFontSize + '; font-weight: 900; color: black; font-family:\'Bricolage Grotesque\', sans-serif;">Rp ' + sisaAmount.toLocaleString('id-ID') + '</div>';
+        finalHtml += '<div style="font-size: ' + sisaFontSize + '; font-weight: 900; color: black; font-family:sans-serif;">Rp ' + sisaAmount.toLocaleString('id-ID') + '</div>';
         finalHtml += '</div>';
     } else {
         finalHtml += '<div style="border-bottom: 1px dashed black; margin: 12px 0;"></div>';
@@ -210,16 +243,12 @@ export const generateReceiptHTML = (px, store) => {
 
     finalHtml += '<div style="text-align: left; margin-top: 6px; font-size: 8px; color: black; line-height: 1.3;">';
     finalHtml += '<p style="margin:0; text-align: center; font-weight: bold; padding-bottom: 4px; font-size:9px;">Terima Kasih</p>';
-    var pSetting = store?.appData?.pengaturan;
-    if (Array.isArray(pSetting)) pSetting = pSetting[0] || {};
-    else pSetting = pSetting || {};
-    var footerText = pSetting.footerText || '';
-    
+
     if (footerText) {
         var linesF = footerText.split('\n');
         for (var f = 0; f < linesF.length; f++) {
             if (linesF[f].trim() !== '') {
-                finalHtml += '<div style="padding-left: 12px; text-indent: -12px; padding-bottom: 2px;">' + linesF[f] + '</div>';
+                finalHtml += '<div style="padding-left: 12px; text-indent: -12px; padding-bottom: 2px;">' + escapeHtml(linesF[f]) + '</div>';
             }
         }
     } else {
@@ -251,12 +280,10 @@ export const generateRawTextReceipt = (px, store) => {
 
     var nameCust = resolvePelangganName(px, store);
 
-    var pSetting = store?.appData?.pengaturan;
-    if (Array.isArray(pSetting)) pSetting = pSetting[0] || {};
-    else pSetting = pSetting || {};
-    var tokoWA = pSetting.noTelp || pSetting['No Telp'] || '';
-    var tokoAlamat = pSetting.alamatToko || pSetting['Alamat Toko'] || appSettings.alamat;
-    var tokoNama = pSetting.namaToko || pSetting['Nama Toko'] || appSettings.nama;
+    var storeRawInfo = getStoreSettings(store);
+    var tokoWA = storeRawInfo.noTelp;
+    var tokoAlamat = storeRawInfo.alamat;
+    var tokoNama = storeRawInfo.nama;
 
     if (nameCust.length > 15) {
         str += sizeDoubleHeight + tokoNama.toUpperCase() + "\n";
@@ -267,7 +294,9 @@ export const generateRawTextReceipt = (px, store) => {
     // Address and Phone
     str += sizeNormal; // Fix: reset size before applying small font
     str += fontSmall;
-    str += tokoAlamat + "\n";
+    if (tokoAlamat) {
+        str += tokoAlamat + "\n";
+    }
     if (tokoWA) {
         str += "WA: " + tokoWA + "\n";
     }
@@ -438,8 +467,9 @@ export const actionSendWA = (tx, store) => {
             subtotalTx = parsed.subtotal || totalHarga;
         } catch (e) { }
 
+        var storeInfoWA = getStoreSettings(store);
         txt = 'Halo Kak *' + custName + '* 👋\n\n';
-        txt += 'Terima kasih telah mempercayakan cuciannya di *' + appSettings.nama + '* 🙏\n\n';
+        txt += 'Terima kasih telah mempercayakan cuciannya di *' + storeInfoWA.nama + '* 🙏\n\n';
 
         txt += '📄 *DETAIL TRANSAKSI*\n';
         txt += 'No Nota: *' + noNota + '*\n';
@@ -598,6 +628,7 @@ export const actionPrintReceipt = async (tx, store) => {
         document.body.appendChild(div);
 
         let style = document.createElement('style');
+        // Aman: hanya berisi CSS statis untuk media cetak (tanpa data dinamis pengguna)
         style.innerHTML = `
             @media print {
                 body * { visibility: hidden; }
@@ -609,6 +640,7 @@ export const actionPrintReceipt = async (tx, store) => {
         return div;
     })();
 
+    // Aman: seluruh nilai data di generateReceiptHTML telah di-escape lewat escapeHtml()
     printArea.innerHTML = generateReceiptHTML(tx, store);
     setTimeout(function () {
         window.print();
@@ -618,6 +650,7 @@ export const actionPrintReceipt = async (tx, store) => {
 export const actionShareJPG = async (tx, store) => {
     try {
         const div = document.createElement('div');
+        // Aman: seluruh nilai data di generateReceiptHTML telah di-escape lewat escapeHtml()
         div.innerHTML = generateReceiptHTML(tx, store);
         div.style.position = 'absolute';
         div.style.left = '-9999px';
@@ -661,6 +694,7 @@ export const actionShareJPG = async (tx, store) => {
 export const actionSharePDF = async (tx, store) => {
     try {
         const div = document.createElement('div');
+        // Aman: seluruh nilai data di generateReceiptHTML telah di-escape lewat escapeHtml()
         div.innerHTML = generateReceiptHTML(tx, store);
         div.style.position = 'absolute';
         div.style.left = '-9999px';

@@ -198,5 +198,5 @@ onMounted(async () => {
 </template>
 
 <style>
-/* We'll handle phosphor icons loading via a CDN or npm package properly */
+/* Phosphor Icons CSS dibundel lokal melalui @phosphor-icons/web pada src/main.js */
 </style>

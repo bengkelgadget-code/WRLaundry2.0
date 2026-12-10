@@ -117,6 +117,13 @@ const txItems = computed(() => {
     } catch(e) { return []; }
 });
 
+const layananFallbackLines = computed(() =>
+    String(formData.value?.Layanan || '')
+        .split('+')
+        .map(s => s.trim())
+        .filter(Boolean)
+);
+
 const calculatedValues = computed(() => {
     let subtotalTx = Number(formData.value['Total Harga'] || 0);
     let diskonTx = 0;
@@ -295,7 +302,9 @@ const txImage = computed(() => {
                                     <p class="text-sm font-black text-slate-800 whitespace-nowrap shrink-0">Rp {{ Number(item.subtotal).toLocaleString('id-ID') }}</p>
                                 </div>
                             </div>
-                            <div v-else class="text-sm font-bold text-slate-700" v-html="(formData.Layanan || '').replace(/\+/g, '<br>')"></div>
+                            <div v-else class="text-sm font-bold text-slate-700 space-y-0.5">
+                                <p v-for="(line, lIdx) in layananFallbackLines" :key="lIdx">{{ line }}</p>
+                            </div>
                         </div>
                         
                         <!-- Lampiran Foto -->
