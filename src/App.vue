@@ -11,6 +11,36 @@ import { BluetoothSerial } from '@e-is/capacitor-bluetooth-serial';
 const store = useAppStore();
 const router = useRouter();
 const pillDismissed = ref(false);
+const showExitConfirmModal = ref(false);
+
+const confirmExitApp = () => {
+  showExitConfirmModal.value = false;
+  CapacitorApp.exitApp();
+};
+
+const findTopmostOpenModalCloseButton = () => {
+  const overlays = Array.from(document.querySelectorAll('.fixed.inset-0')).filter((el) => {
+    if (!el || el.id === 'loading' || el.id === 'data-error-overlay' || el.id === 'exit-confirm-overlay') return false;
+    const style = window.getComputedStyle(el);
+    return style.display !== 'none' && style.visibility !== 'hidden';
+  });
+
+  let bestBtn = null;
+  let bestZ = -Infinity;
+
+  for (const overlay of overlays) {
+    const icon = overlay.querySelector('button i.ph-x');
+    const btn = icon ? icon.closest('button') : null;
+    if (!btn) continue;
+    const z = parseInt(window.getComputedStyle(overlay).zIndex, 10);
+    const zScore = Number.isNaN(z) ? 0 : z;
+    if (zScore >= bestZ) {
+      bestZ = zScore;
+      bestBtn = btn;
+    }
+  }
+  return bestBtn;
+};
 
 watch(
   () => [store.isOffline, store.isDataStale, store.dataError],
@@ -84,6 +114,7 @@ onMounted(async () => {
       try {
         // Cache buster is important so it doesn't get a stale version.json
         const response = await fetch('https://wr-laundry.vercel.app/version.json', { cache: 'no-store' });
+        if (!response.ok) return;
         const data = await response.json();
         
         const currentVersion = localStorage.getItem('app_version');
@@ -112,20 +143,30 @@ onMounted(async () => {
   }
 
   // Hardware Back Button Handler
-  CapacitorApp.addListener('backButton', ({ canGoBack }) => {
-    // Check if any modal close button exists (like the X button in Bluetooth modal)
-    // We look for button elements that contain a close icon (ph-x) within modal containers
-    const closeBtn = document.querySelector('.modal-enter button i.ph-x');
-    if (closeBtn && closeBtn.closest('button')) {
-      closeBtn.closest('button').click();
+  CapacitorApp.addListener('backButton', () => {
+    if (showExitConfirmModal.value) {
+      showExitConfirmModal.value = false;
       return;
     }
 
-    // Otherwise standard back navigation based on Vue Router
+    // Tutup modal teratas yang sedang terbuka terlebih dahulu (semua jenis modal)
+    const closeBtn = findTopmostOpenModalCloseButton();
+    if (closeBtn) {
+      closeBtn.click();
+      return;
+    }
+
+    // Tutup drawer sidebar mobile bila sedang terbuka
+    const sidebarBackdrop = document.querySelector('.fixed.inset-0.z-\\[50\\].md\\:hidden');
+    if (sidebarBackdrop) {
+      sidebarBackdrop.click();
+      return;
+    }
+
     const currentPath = router.currentRoute.value.path;
-    // Exit app if on root (login) or main dashboard views
+    // Di halaman utama / login / POS utama, minta konfirmasi sebelum keluar aplikasi
     if (currentPath === '/' || currentPath === '/admin' || currentPath === '/admin/staff') {
-      CapacitorApp.exitApp();
+      showExitConfirmModal.value = true;
     } else {
       router.back();
     }
@@ -184,6 +225,25 @@ onMounted(async () => {
       >
         <i class="ph-bold ph-x text-xs"></i>
       </button>
+    </div>
+
+    <!-- KONFIRMASI KELUAR APLIKASI (TOMBOL BACK DI HALAMAN UTAMA) -->
+    <div v-if="showExitConfirmModal" id="exit-confirm-overlay" class="fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-[120] flex items-center justify-center p-5">
+      <div class="bg-white rounded-3xl shadow-2xl max-w-xs w-full p-6 text-center border border-slate-100">
+        <div class="w-12 h-12 mx-auto mb-3 rounded-2xl bg-rose-50 text-rose-600 flex items-center justify-center">
+          <i class="ph-bold ph-sign-out text-2xl"></i>
+        </div>
+        <h3 class="text-base font-black text-slate-800 mb-1">Keluar Aplikasi?</h3>
+        <p class="text-xs text-slate-500 mb-5">Apakah Anda yakin ingin menutup aplikasi Waroenk Laundry?</p>
+        <div class="flex gap-2.5">
+          <button type="button" @click="showExitConfirmModal = false" class="flex-1 py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold active:scale-95 transition">
+            Batal
+          </button>
+          <button type="button" @click="confirmExitApp" class="flex-1 py-2.5 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold shadow-sm active:scale-95 transition">
+            Keluar
+          </button>
+        </div>
+      </div>
     </div>
 
     <!-- GLOBAL TOAST (placeholder, you can implement a useToast store later) -->

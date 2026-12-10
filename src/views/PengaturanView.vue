@@ -1,9 +1,9 @@
 <script setup>
 import { ref, computed, onMounted, watch } from 'vue';
 import { useAppStore } from '../stores/useAppStore';
-import { getDatabase, ref as dbRef, set } from 'firebase/database';
 import { Capacitor } from '@capacitor/core';
 import { App as CapacitorApp } from '@capacitor/app';
+import { DEFAULT_CLOUDINARY_CLOUD_NAME, DEFAULT_CLOUDINARY_UPLOAD_PRESET } from '../utils/cloudinary';
 
 const store = useAppStore();
 
@@ -18,7 +18,9 @@ const formData = ref({
     noTelp: '',
     logo: '',
     printerMac: '',
-    footerText: ''
+    footerText: '',
+    cloudinaryCloudName: DEFAULT_CLOUDINARY_CLOUD_NAME,
+    cloudinaryUploadPreset: DEFAULT_CLOUDINARY_UPLOAD_PRESET
 });
 
 const isSaving = ref(false);
@@ -63,7 +65,9 @@ const loadSettings = () => {
             noTelp: p.noTelp || p['No Telp'] || '',
             logo: p.logo || '',
             printerMac: p.printerMac || '',
-            footerText: p.footerText || ''
+            footerText: p.footerText || '',
+            cloudinaryCloudName: p.cloudinaryCloudName || p['Cloudinary Cloud Name'] || DEFAULT_CLOUDINARY_CLOUD_NAME,
+            cloudinaryUploadPreset: p.cloudinaryUploadPreset || p['Cloudinary Upload Preset'] || DEFAULT_CLOUDINARY_UPLOAD_PRESET
         };
     }
 };
@@ -140,7 +144,11 @@ const saveSettings = async () => {
     saveSuccess.value = false;
     
     try {
-        await store.updateSettings({ ...formData.value });
+        await store.updateSettings({
+            ...formData.value,
+            cloudinaryCloudName: String(formData.value.cloudinaryCloudName || '').trim() || DEFAULT_CLOUDINARY_CLOUD_NAME,
+            cloudinaryUploadPreset: String(formData.value.cloudinaryUploadPreset || '').trim() || DEFAULT_CLOUDINARY_UPLOAD_PRESET
+        });
         saveSuccess.value = true;
         setTimeout(() => {
             saveSuccess.value = false;
@@ -230,6 +238,29 @@ const saveSettings = async () => {
                                     <i class="ph-bold ph-warning-circle text-sm shrink-0 mt-0.5"></i>
                                     <span>{{ logoError }}</span>
                                 </p>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Col 1: Cloudinary Unsigned Foto Transaksi -->
+                    <div class="bg-white rounded-[2rem] p-6 sm:p-8 shadow-sm border border-slate-100 relative overflow-hidden">
+                        <div class="absolute top-0 right-0 w-32 h-32 bg-gradient-to-br from-sky-50 to-white rounded-bl-full -z-10 opacity-60"></div>
+
+                        <h3 class="text-lg font-bold text-slate-800 mb-2 flex items-center">
+                            <i class="ph-fill ph-cloud-arrow-up text-sky-500 mr-2 text-xl"></i> Cloudinary Foto Transaksi
+                        </h3>
+                        <p class="text-[0.6875rem] font-medium text-slate-500 mb-5 leading-relaxed">
+                            Foto transaksi menggunakan <strong>Unsigned Upload Preset</strong> Cloudinary ke folder <code class="px-1 py-0.5 bg-slate-100 rounded text-slate-700 font-mono">wrlaundry/transaksi</code> (tanpa API key/secret). Tersinkron ke semua HP kasir.
+                        </p>
+
+                        <div class="space-y-4">
+                            <div>
+                                <label class="block text-[0.6875rem] font-extrabold text-slate-500 mb-1.5 uppercase tracking-wide">Cloud Name</label>
+                                <input type="text" v-model="formData.cloudinaryCloudName" placeholder="lk35nfxx" class="w-full px-4 py-3 rounded-xl bg-slate-50 border border-slate-200 focus:border-sky-400 focus:ring-2 focus:ring-sky-50 outline-none transition-all text-sm font-bold text-slate-800 font-mono">
+                            </div>
+                            <div>
+                                <label class="block text-[0.6875rem] font-extrabold text-slate-500 mb-1.5 uppercase tracking-wide">Unsigned Upload Preset</label>
+                                <input type="text" v-model="formData.cloudinaryUploadPreset" placeholder="WRLaundry_transaksi" class="w-full px-4 py-3 rounded-xl bg-slate-50 border border-slate-200 focus:border-sky-400 focus:ring-2 focus:ring-sky-50 outline-none transition-all text-sm font-bold text-slate-800 font-mono">
                             </div>
                         </div>
                     </div>

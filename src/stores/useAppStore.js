@@ -28,6 +28,7 @@ import {
     signOut,
     updatePassword
 } from 'firebase/auth';
+import { getCloudinaryConfig, uploadToCloudinary } from '../utils/cloudinary';
 
 const firebaseConfig = {
     apiKey: "AIzaSyBbTTYAroluZ3UYMPgnoxLYn1aqPFq9Wik",
@@ -448,12 +449,28 @@ export const useAppStore = defineStore('appData', {
     },
     upsertProduksiRecord(item) {
         if (!item || !item.ID) return;
+        const activeUid = auth.currentUser?.uid || this.firebaseUser?.uid || '';
+        const pendingOps = (this.syncQueue || []).filter(op =>
+            op &&
+            op.sheet === 'Produksi' &&
+            op.recordId === item.ID &&
+            (!activeUid || !op.uid || op.uid === activeUid)
+        );
+        if (pendingOps.some(op => op.type === 'delete')) return;
+
+        let resolvedItem = { ...item };
+        pendingOps.forEach((op) => {
+            if ((op.type === 'save' || op.type === 'update') && op.payload) {
+                resolvedItem = { ...resolvedItem, ...op.payload, ID: item.ID };
+            }
+        });
+
         const list = Array.isArray(this.appData.produksi) ? [...this.appData.produksi] : [];
         const idx = list.findIndex(r => r && r.ID === item.ID);
         if (idx !== -1) {
-            list[idx] = item;
+            list[idx] = resolvedItem;
         } else {
-            list.push(item);
+            list.push(resolvedItem);
         }
         this.appData.produksi = this.sortDataByIdDesc(list);
     },
@@ -856,6 +873,8 @@ export const useAppStore = defineStore('appData', {
             payload: op.payload ? JSON.parse(JSON.stringify(op.payload)) : null,
             needsAtomicNota: Boolean(op.needsAtomicNota),
             notaDateIso: op.notaDateIso || '',
+            needsPhotoUpload: Boolean(op.needsPhotoUpload),
+            isPhotoQueueOnly: Boolean(op.isPhotoQueueOnly),
             createdAt: Date.now(),
             attempts: op.attempts || 0,
             lastError: op.lastError || ''
@@ -1095,18 +1114,24 @@ export const useAppStore = defineStore('appData', {
         this.isFlushingSyncQueue = true;
         this.lastSyncQueueError = '';
         let flushed = 0;
+        let maxRetryAttempt = 1;
+        let hasRetryableFailure = false;
 
         try {
-            while ((this.syncQueue || []).length > 0) {
-                const op = this.syncQueue[0];
+            let i = 0;
+            while (i < (this.syncQueue || []).length) {
+                const op = this.syncQueue[i];
                 if (!op) {
-                    this.syncQueue.shift();
+                    this.syncQueue.splice(i, 1);
                     this.persistSyncQueue();
                     continue;
                 }
                 if (op.uid && op.uid !== fbUser.uid) {
-                    break;
+                    i++;
+                    continue;
                 }
+
+                let deferredPhotoFollowUp = null;
 
                 try {
                     if (op.needsAtomicNota && op.sheet === 'Produksi' && op.payload) {
@@ -1116,7 +1141,7 @@ export const useAppStore = defineStore('appData', {
                         op.payload['No Nota'] = realNota;
                         op.needsAtomicNota = false;
                         // Sinkronkan juga operasi lanjutan dalam antrean yang merujuk ID transaksi ini
-                        for (let j = 1; j < this.syncQueue.length; j++) {
+                        for (let j = i + 1; j < this.syncQueue.length; j++) {
                             const nextOp = this.syncQueue[j];
                             if (
                                 nextOp &&
@@ -1129,6 +1154,42 @@ export const useAppStore = defineStore('appData', {
                             }
                         }
                         this.persistSyncQueue();
+                    }
+
+                    if (
+                        op.needsPhotoUpload &&
+                        op.payload &&
+                        typeof op.payload.Foto === 'string' &&
+                        op.payload.Foto.startsWith('data:image/')
+                    ) {
+                        try {
+                            const uploadedUrl = await this.uploadTransactionPhoto(op.payload.Foto, op.recordId);
+                            op.payload.Foto = uploadedUrl;
+                            op.needsPhotoUpload = false;
+                            if (op.sheet === 'Produksi' && op.recordId) {
+                                const curIdx = (this.appData.produksi || []).findIndex(r => r && r.ID === op.recordId);
+                                if (curIdx !== -1) {
+                                    this.appData.produksi[curIdx] = {
+                                        ...this.appData.produksi[curIdx],
+                                        Foto: uploadedUrl
+                                    };
+                                }
+                            }
+                            this.persistSyncQueue();
+                        } catch (photoErr) {
+                            const isOnlineNow = typeof navigator === 'undefined' || navigator.onLine;
+                            if (!op.isPhotoQueueOnly && isOnlineNow && !this.isNetworkWriteFailure(photoErr)) {
+                                // Tetap simpan transaksi ke Firebase beserta foto base64 sementara,
+                                // lalu antrekan upload Cloudinary terpisah agar data transaksi & foto aman
+                                deferredPhotoFollowUp = {
+                                    dataUrl: op.payload.Foto,
+                                    errorMsg: photoErr?.message || 'Menunggu upload foto Cloudinary.'
+                                };
+                                op.needsPhotoUpload = false;
+                            } else {
+                                throw photoErr;
+                            }
+                        }
                     }
 
                     await this._executeFirebaseWrite(op);
@@ -1144,16 +1205,31 @@ export const useAppStore = defineStore('appData', {
                         }
                     }
 
-                    this.syncQueue.shift();
+                    this.syncQueue.splice(i, 1);
                     this.persistSyncQueue();
                     flushed++;
+
+                    if (deferredPhotoFollowUp && op.recordId) {
+                        this.markOrQueuePhotoUpload(
+                            op.recordId,
+                            deferredPhotoFollowUp.dataUrl,
+                            deferredPhotoFollowUp.errorMsg
+                        );
+                    }
                 } catch (err) {
                     op.attempts = (op.attempts || 0) + 1;
-                    op.lastError = this.formatFirebaseDataError(err, 'Gagal menyinkronkan ke Firebase.');
+                    op.lastError = this.formatFirebaseDataError(err, err?.message || 'Gagal menyinkronkan ke server.');
                     this.persistSyncQueue();
                     this.lastSyncQueueError = op.lastError;
+                    maxRetryAttempt = Math.max(maxRetryAttempt, op.attempts + 1);
                     if (this.isNetworkWriteFailure(err)) {
-                        this.scheduleSyncQueueRetry(op.attempts + 1);
+                        hasRetryableFailure = true;
+                    }
+                    const isOnlineNow = typeof navigator === 'undefined' || navigator.onLine;
+                    if (op.isPhotoQueueOnly && isOnlineNow) {
+                        // Antrean foto Cloudinary yang tertunda tidak boleh memblokir simpan transaksi RTDB lain
+                        i++;
+                        continue;
                     }
                     break;
                 }
@@ -1165,6 +1241,9 @@ export const useAppStore = defineStore('appData', {
                 this.saveLocalCache();
             } else {
                 this.scheduleCacheSave();
+                if (hasRetryableFailure) {
+                    this.scheduleSyncQueueRetry(maxRetryAttempt);
+                }
             }
             return { flushed, remaining: (this.syncQueue || []).length };
         } finally {
@@ -1614,6 +1693,98 @@ export const useAppStore = defineStore('appData', {
         }
 
         return writeRes;
+    },
+    hasPendingPhotoUpload(recordId) {
+        if (!recordId) return false;
+        const activeUid = auth.currentUser?.uid || this.firebaseUser?.uid || '';
+        return (this.syncQueue || []).some(op =>
+            op &&
+            op.sheet === 'Produksi' &&
+            op.recordId === recordId &&
+            op.needsPhotoUpload &&
+            (!activeUid || !op.uid || op.uid === activeUid)
+        );
+    },
+    clearQueuedPhotoUpload(recordId) {
+        if (!recordId || !Array.isArray(this.syncQueue) || this.syncQueue.length === 0) return;
+        let changed = false;
+        const nextQueue = [];
+        for (const op of this.syncQueue) {
+            if (!op) continue;
+            if (op.sheet === 'Produksi' && op.recordId === recordId) {
+                if (op.isPhotoQueueOnly) {
+                    changed = true;
+                    continue;
+                }
+                if (op.needsPhotoUpload) {
+                    op.needsPhotoUpload = false;
+                    changed = true;
+                }
+            }
+            nextQueue.push(op);
+        }
+        if (changed) {
+            this.syncQueue = nextQueue;
+            this.persistSyncQueue();
+        }
+    },
+    markOrQueuePhotoUpload(recordId, dataUrl, errorMsg = '') {
+        if (!recordId || !dataUrl || !String(dataUrl).startsWith('data:image/')) return;
+        const activeUid = auth.currentUser?.uid || this.firebaseUser?.uid || '';
+
+        const existingDataOp = (this.syncQueue || []).find(op =>
+            op &&
+            op.sheet === 'Produksi' &&
+            op.recordId === recordId &&
+            !op.isPhotoQueueOnly &&
+            (op.type === 'save' || op.type === 'update') &&
+            op.payload &&
+            op.payload.Foto !== undefined &&
+            (!activeUid || !op.uid || op.uid === activeUid)
+        );
+
+        if (existingDataOp) {
+            existingDataOp.payload.Foto = dataUrl;
+            existingDataOp.needsPhotoUpload = true;
+            if (errorMsg) existingDataOp.lastError = errorMsg;
+            this.persistSyncQueue();
+            this.scheduleCacheSave();
+            this.scheduleSyncQueueRetry((existingDataOp.attempts || 0) + 1);
+            return existingDataOp;
+        }
+
+        // Hapus entri antrean foto lama untuk record ini sebelum menambahkan versi terbaru
+        if (Array.isArray(this.syncQueue) && this.syncQueue.length > 0) {
+            this.syncQueue = this.syncQueue.filter(op =>
+                !(op && op.isPhotoQueueOnly && op.sheet === 'Produksi' && op.recordId === recordId)
+            );
+        }
+
+        return this.enqueueSyncOp({
+            type: 'update',
+            sheet: 'Produksi',
+            key: 'produksi',
+            recordId,
+            payload: { Foto: dataUrl },
+            needsPhotoUpload: true,
+            isPhotoQueueOnly: true,
+            lastError: errorMsg || 'Upload foto ke Cloudinary gagal; masuk antrean untuk dicoba ulang saat online.'
+        });
+    },
+    async uploadTransactionPhoto(dataUrlOrUrl, txHint = '') {
+        if (!dataUrlOrUrl) return '';
+        const raw = String(dataUrlOrUrl).trim();
+        // URL lama (Cloudinary / Google Drive / HTTP) tetap dipertahankan apa adanya
+        if (!raw.startsWith('data:image/')) {
+            return raw;
+        }
+        const { cloudName, uploadPreset } = getCloudinaryConfig(this.appData?.pengaturan);
+        const result = await uploadToCloudinary(raw, {
+            cloudName,
+            uploadPreset,
+            timeoutMs: FIREBASE_TIMEOUT_MS
+        });
+        return result.secureUrl;
     },
 
     // ================= AUTH & USER SECURITY (FASE 2) =================

@@ -3,6 +3,7 @@ import { ref, computed, watch } from 'vue';
 import { useAppStore, PAYMENT_STATUSES, TX_STATUSES } from '../stores/useAppStore';
 import TransactionModal from '../components/TransactionModal.vue';
 import TransactionFormModal from '../components/TransactionFormModal.vue';
+import { getCloudinaryThumbUrl } from '../utils/cloudinary';
 
 const store = useAppStore();
 const searchQuery = ref('');
@@ -91,13 +92,7 @@ const modalInitialData = ref(null);
 const isViewOnly = ref(false);
 
 const filteredAndSortedData = computed(() => {
-    let data = store.appData.produksi || [];
-    
-    // Filter out data errors (e.g. absurdly high prices > 100M)
-    data = data.filter(d => {
-        const harga = parseRupiah(d['Total Harga']);
-        return harga < 100000000;
-    });
+    let data = [...(store.appData.produksi || [])];
 
     if (filterType.value === 'month' && filterMonth.value) {
         const [yyyy, mm] = filterMonth.value.split('-');
@@ -427,7 +422,31 @@ const handleModalEdit = (data) => {
                                 </td>
                                 
                                 <td class="hidden md:table-cell px-3 py-2.5">
-                                    <p class="font-semibold text-slate-600 text-[0.8125rem] whitespace-normal leading-snug min-w-[140px]">{{ tx['Layanan'] }}</p>
+                                    <div class="flex items-center gap-2.5 min-w-[140px]">
+                                        <button
+                                            v-if="tx.Foto"
+                                            type="button"
+                                            @click.stop="openViewModal(tx)"
+                                            title="Lihat Foto Transaksi"
+                                            class="relative w-9 h-9 rounded-lg overflow-hidden border border-slate-200 bg-slate-100 shrink-0 hover:ring-2 hover:ring-teal-400 transition"
+                                        >
+                                            <img
+                                                :src="getCloudinaryThumbUrl(tx.Foto)"
+                                                loading="lazy"
+                                                class="w-full h-full object-cover"
+                                                alt="Thumbnail Transaksi"
+                                                @error="$event.target.style.display = 'none'"
+                                            />
+                                            <span
+                                                v-if="store.hasPendingPhotoUpload(tx.ID)"
+                                                title="Menunggu upload foto Cloudinary"
+                                                class="absolute bottom-0 right-0 w-3.5 h-3.5 rounded-tl bg-amber-500 text-white flex items-center justify-center"
+                                            >
+                                                <i class="ph-bold ph-cloud-arrow-up text-[9px]"></i>
+                                            </span>
+                                        </button>
+                                        <p class="font-semibold text-slate-600 text-[0.8125rem] whitespace-normal leading-snug">{{ tx['Layanan'] }}</p>
+                                    </div>
                                 </td>
                                 
                                 <td class="px-2 py-1.5 sm:px-3 sm:py-2.5 font-bold text-slate-800 text-[0.6875rem] sm:text-[0.8125rem] whitespace-nowrap">

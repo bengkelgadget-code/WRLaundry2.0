@@ -449,8 +449,11 @@ const resolveLayananName = (nama) => {
                     </tbody>
                     <tfoot>
                         <tr>
-                            <td colspan="2" style="border: 1px solid #000; padding: 6px; border-right: none;"></td>
-                            <td style="border: 1px solid #000; padding: 6px; font-weight: bold;">{{ totals.kg + totals.pcs }}</td>
+                            <td colspan="2" style="border: 1px solid #000; padding: 6px; font-weight: bold; text-align: right;">TOTAL</td>
+                            <td style="border: 1px solid #000; padding: 6px; font-weight: bold; line-height: 1.4;">
+                                <div>{{ totals.kg }} Kg</div>
+                                <div>{{ totals.pcs }} Pcs</div>
+                            </td>
                             <td style="border: 1px solid #000; padding: 6px; font-weight: bold; text-align: right;">{{ formatRupiah(totals.rp) }}</td>
                         </tr>
                     </tfoot>

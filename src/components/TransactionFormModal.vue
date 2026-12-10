@@ -3,6 +3,7 @@ import { ref, computed, watch, onMounted, nextTick } from 'vue';
 import { useAppStore, PAYMENT_STATUSES, PAYMENT_METHODS } from '../stores/useAppStore';
 import { Camera, CameraResultType, CameraSource } from '@capacitor/camera';
 import { Capacitor } from '@capacitor/core';
+import { getCloudinaryThumbUrl, preparePhotoDataUrl } from '../utils/cloudinary';
 
 const props = defineProps({
     isOpen: { type: Boolean, default: false },
@@ -32,6 +33,7 @@ const formData = ref({
     'Layanan': '', // string summary
     'Detail Layanan JSON': '[]',
     'Foto': '',
+    'Pewangi': '',
     'Waktu Masuk': '',
     'Kg Terpakai': 0,
     'Potongan Member': 0
@@ -89,7 +91,7 @@ const getEffectiveChargeableQty = (item) => {
     if (item.type === 'Kiloan') {
         return rawQty < 1 ? 1 : rawQty;
     }
-    if (item.type === 'Satuan') {
+    if (item.type === 'Satuan' || item.type === 'Member') {
         return Math.max(1, Math.ceil(rawQty));
     }
     return rawQty;
@@ -193,6 +195,7 @@ const handleServiceChange = (item) => {
         return;
     }
     const isKiloan = item.serviceId.startsWith('K-');
+    const isMember = item.serviceId.startsWith('M-');
     const realId = item.serviceId.substring(2);
     
     if (isKiloan) {
@@ -200,6 +203,12 @@ const handleServiceChange = (item) => {
         if (srv) {
             item.price = parseFloat(srv['Harga/Kg']);
             item.type = 'Kiloan';
+        }
+    } else if (isMember) {
+        const srv = memberItems.value.find(x => x.ID === realId);
+        if (srv) {
+            item.price = parseFloat(srv['Harga']) || 0;
+            item.type = 'Member';
         }
     } else {
         const srv = satuanItems.value.find(x => x.ID === realId);
@@ -224,7 +233,7 @@ const finalizeItemQty = (item) => {
         q = 1;
     } else if (item.type === 'Kiloan' && q < 1) {
         q = 1;
-    } else if (item.type === 'Satuan') {
+    } else if (item.type === 'Satuan' || item.type === 'Member') {
         q = Math.max(1, Math.ceil(q));
     } else {
         q = roundQty2(q);
@@ -375,13 +384,18 @@ const handleServiceKeydown = (e, item, index) => {
     if (item.showDropdown && item.searchQuery) {
         const kItems = filteredKiloan(item.searchQuery);
         const sItems = filteredSatuan(item.searchQuery);
+        const mItems = filteredMember(item.searchQuery);
         if (kItems.length > 0) {
             e.preventDefault();
-            selectService(item, 'K-' + kItems[0].ID, kItems[0]);
+            selectService(item, index, 'K-' + kItems[0].ID, kItems[0]);
             focusQty(index);
         } else if (sItems.length > 0) {
             e.preventDefault();
-            selectService(item, 'S-' + sItems[0].ID, sItems[0]);
+            selectService(item, index, 'S-' + sItems[0].ID, sItems[0]);
+            focusQty(index);
+        } else if (mItems.length > 0) {
+            e.preventDefault();
+            selectService(item, index, 'M-' + mItems[0].ID, mItems[0]);
             focusQty(index);
         }
     } else {
@@ -421,6 +435,14 @@ const satuanItems = computed(() => {
 });
 
 const customers = computed(() => store.appData.pelanggan || []);
+const pewangiItems = computed(() => store.appData.pewangi || []);
+const memberItems = computed(() => store.appData.member || []);
+
+const filteredMember = (query) => {
+    if (!query) return memberItems.value;
+    const q = String(query).toLowerCase();
+    return memberItems.value.filter(m => String(m['Nama Paket'] || '').toLowerCase().includes(q));
+};
 
 const filteredKiloan = (query) => {
     if (!query) return kiloanItems.value;
@@ -466,7 +488,7 @@ const filteredSatuan = (query) => {
 
 const selectService = (item, index, id, data) => {
     item.serviceId = id;
-    item.searchQuery = data['Nama Layanan'];
+    item.searchQuery = data['Nama Layanan'] || data['Nama Paket'] || '';
     item.showDropdown = false;
     handleServiceChange(item);
     
@@ -486,13 +508,25 @@ const closeServiceDropdown = (item) => {
         // If they didn't select anything valid, revert search query to the selected item's name or empty
         if (item.serviceId) {
             const isKiloan = item.serviceId.startsWith('K-');
+            const isMember = item.serviceId.startsWith('M-');
             const realId = item.serviceId.substring(2);
-            const s = isKiloan ? kiloanItems.value.find(x => x.ID === realId) : satuanItems.value.find(x => x.ID === realId);
-            item.searchQuery = s ? s['Nama Layanan'] : '';
+            if (isMember) {
+                const m = memberItems.value.find(x => x.ID === realId);
+                item.searchQuery = m ? m['Nama Paket'] : '';
+            } else {
+                const s = isKiloan ? kiloanItems.value.find(x => x.ID === realId) : satuanItems.value.find(x => x.ID === realId);
+                item.searchQuery = s ? s['Nama Layanan'] : '';
+            }
         } else {
             item.searchQuery = '';
         }
     }, 200);
+};
+
+const clearPhoto = () => {
+    imagePreview.value = '';
+    imageFile.value = null;
+    formData.value.Foto = '';
 };
 
 const closeNamaDropdown = () => {
@@ -512,8 +546,8 @@ const handleFileChange = (e) => {
     if (file) {
         imageFile.value = file;
         const reader = new FileReader();
-        reader.onload = (event) => {
-            imagePreview.value = event.target.result;
+        reader.onload = async (event) => {
+            imagePreview.value = await preparePhotoDataUrl(event.target.result, { maxDim: 1600, quality: 0.85 });
         };
         reader.readAsDataURL(file);
     }
@@ -523,13 +557,14 @@ const takePicture = async () => {
     if (Capacitor.isNativePlatform()) {
         try {
             const image = await Camera.getPhoto({
-                quality: 60,
+                quality: 85,
+                width: 1600,
                 allowEditing: false,
                 resultType: CameraResultType.DataUrl,
                 source: CameraSource.Prompt
             });
             if (image && image.dataUrl) {
-                imagePreview.value = image.dataUrl;
+                imagePreview.value = await preparePhotoDataUrl(image.dataUrl, { maxDim: 1600, quality: 0.85 });
             }
         } catch (e) {
             console.log("Kamera dibatalkan atau error:", e);
@@ -632,20 +667,36 @@ const saveTransaction = async () => {
             ? (parseWaktuMasukForEst(formData.value['Waktu Masuk']) || new Date())
             : new Date();
 
+        let totalKuotaDitambah = 0;
+        let boughtPaketId = '';
+
         // Format Detail Layanan dengan lookup Jenis Waktu konsisten (ID prioritas, fallback nama)
         const detailLayanan = validItems.map(t => {
             let nama = '';
             let waktuJam = 0;
+            let satuanLabel = 'Pcs';
             if (t.type === 'Kiloan') {
                 const s = kiloanItems.value.find(k => k.ID === t.serviceId.substring(2));
                 nama = s?.['Nama Layanan'] || '';
                 const wObj = findWaktuByRef(s?.['Jenis Waktu']);
                 if (wObj) waktuJam = parseInt(wObj['Waktu (Jam)'], 10) || 0;
+                satuanLabel = 'Kg';
+            } else if (t.type === 'Member') {
+                const m = memberItems.value.find(mb => mb.ID === t.serviceId.substring(2));
+                nama = m?.['Nama Paket'] || t.searchQuery || 'Paket Member';
+                const paketKuota = parseFloat(m?.['Kuota (Kg)']) || 0;
+                if (paketKuota > 0) {
+                    totalKuotaDitambah = Math.round((totalKuotaDitambah + (paketKuota * t.qty)) * 100) / 100;
+                }
+                if (m?.ID) boughtPaketId = m.ID;
+                satuanLabel = 'Paket';
+                waktuJam = 0;
             } else {
                 const s = satuanItems.value.find(s => s.ID === t.serviceId.substring(2));
                 nama = s?.['Nama Layanan'] || '';
                 const wObj = findWaktuByRef(s?.['Jenis Waktu']);
                 if (wObj) waktuJam = parseInt(wObj['Waktu (Jam)'], 10) || 0;
+                satuanLabel = 'Pcs';
             }
 
             const estDate = new Date(baseEstDate.getTime() + (waktuJam * 60 * 60 * 1000));
@@ -658,7 +709,7 @@ const saveTransaction = async () => {
             return {
                 nama,
                 qty: t.qty,
-                satuan: t.type === 'Kiloan' ? 'Kg' : 'Pcs',
+                satuan: satuanLabel,
                 harga: t.price,
                 subtotal: t.subtotal,
                 estimasiSelesai: `${day}/${month}/${year} ${hrs}:${mins}`
@@ -667,13 +718,54 @@ const saveTransaction = async () => {
 
         const layanans = detailLayanan.map(d => `${d.nama} x ${d.qty}${d.satuan}`).join(' + ');
 
-        let fotoData = formData.value.Foto;
-        if (imagePreview.value && imagePreview.value.startsWith('data:image')) {
-            fotoData = imagePreview.value;
+        // Upload foto baru ke Cloudinary Unsigned (bila gagal/offline, simpan base64 sementara & masuk antrean retry otomatis)
+        let fotoData = formData.value.Foto || '';
+        const prevFoto = props.initialData?.Foto || '';
+        const previewStr = String(imagePreview.value || '');
+        const isBase64Preview = previewStr.startsWith('data:image/');
+        const hasPendingQueueForTx = isEditMode.value && formData.value.ID ? store.hasPendingPhotoUpload(formData.value.ID) : false;
+        const isNewCapturedPhoto = Boolean(isBase64Preview && previewStr !== prevFoto);
+        const shouldAttemptCloudinaryUpload = Boolean(isNewCapturedPhoto || (isBase64Preview && hasPendingQueueForTx));
+
+        let pendingPhotoDataUrl = '';
+        let pendingPhotoErrMsg = '';
+        let clearPhotoQueueAfterSave = false;
+
+        if (shouldAttemptCloudinaryUpload) {
+            try {
+                fotoData = await store.uploadTransactionPhoto(
+                    previewStr,
+                    formData.value.ID || formData.value['ID Pelanggan'] || 'tx'
+                );
+                clearPhotoQueueAfterSave = true;
+            } catch (uploadErr) {
+                // Jangan pernah membuang foto: simpan base64 sementara & masukkan ke antrean sync
+                fotoData = previewStr;
+                pendingPhotoDataUrl = previewStr;
+                pendingPhotoErrMsg = uploadErr?.message || 'Upload foto ke Cloudinary gagal; masuk antrean retry.';
+            }
+        } else if (isBase64Preview && previewStr === prevFoto) {
+            // Foto base64 lama dipertahankan apa adanya tanpa dihapus
+            fotoData = prevFoto;
+        } else if (!previewStr) {
+            fotoData = '';
+            clearPhotoQueueAfterSave = true;
         }
+
+        const cleanPewangi = String(formData.value.Pewangi || '').trim();
+        const rawKet = String(formData.value.Keterangan || '')
+            .replace(/(\|\s*)?Pewangi:\s*[^|]+/gi, '')
+            .trim()
+            .replace(/^\|\s*|\s*\|$/g, '')
+            .trim();
+        const finalKet = cleanPewangi ? (rawKet ? `${rawKet} | Pewangi: ${cleanPewangi}` : `Pewangi: ${cleanPewangi}`) : rawKet;
 
         const payload = {
             ...formData.value,
+            Pewangi: cleanPewangi,
+            Keterangan: finalKet,
+            'Kuota Ditambah': totalKuotaDitambah,
+            'Paket Member': boughtPaketId || formData.value['Paket Member'] || '',
             'Cara Bayar': (formData.value.Pembayaran === 'Lunas' || formData.value.Pembayaran === 'DP')
                 ? (formData.value['Cara Bayar'] || '')
                 : '',
@@ -697,6 +789,44 @@ const saveTransaction = async () => {
             newCustomer: newCustomerObj
         });
 
+        if (savedTx?.ID) {
+            if (pendingPhotoDataUrl) {
+                store.markOrQueuePhotoUpload(savedTx.ID, pendingPhotoDataUrl, pendingPhotoErrMsg);
+            } else if (clearPhotoQueueAfterSave) {
+                store.clearQueuedPhotoUpload(savedTx.ID);
+            }
+        }
+
+        // Tambahkan/sesuaikan kuota pelanggan bila ada pembelian Paket Member pada transaksi ini
+        const prevAddedKg = (isEditMode.value && props.initialData && store.normalizeTxStatus(props.initialData.Status) !== 'Batal')
+            ? (parseFloat(props.initialData['Kuota Ditambah']) || 0)
+            : 0;
+        const nextAddedKg = (store.normalizeTxStatus(savedTx.Status) !== 'Batal')
+            ? totalKuotaDitambah
+            : 0;
+        const prevCustId = isEditMode.value ? (props.initialData?.['ID Pelanggan'] || '') : '';
+        const nextCustId = savedTx['ID Pelanggan'] || '';
+
+        if (prevCustId && nextCustId && String(prevCustId) === String(nextCustId)) {
+            const deltaAdd = Math.round((nextAddedKg - prevAddedKg) * 100) / 100;
+            if (Math.abs(deltaAdd) >= 0.0001) {
+                await store.adjustCustomerQuota(nextCustId, deltaAdd);
+            }
+        } else {
+            if (prevCustId && prevAddedKg > 0) {
+                await store.adjustCustomerQuota(prevCustId, -prevAddedKg);
+            }
+            if (nextCustId && nextAddedKg > 0) {
+                await store.adjustCustomerQuota(nextCustId, nextAddedKg);
+            }
+        }
+        if (nextCustId && nextAddedKg > 0 && boughtPaketId) {
+            await store.updateRecord('Pelanggan', nextCustId, {
+                Status: 'Member',
+                'Paket Member': boughtPaketId
+            });
+        }
+
         emit('saved', savedTx);
         closeModal();
     } catch(e) {
@@ -713,6 +843,7 @@ watch(() => props.isOpen, (newVal) => {
             const legacyMethod = store.extractLegacyPaymentMethod(props.initialData?.Pembayaran);
             formData.value = {
                 ...props.initialData,
+                Pewangi: props.initialData?.Pewangi || '',
                 Pembayaran: store.normalizePaymentStatus(props.initialData?.Pembayaran, {
                     hasQuotaUsed: parseFloat(props.initialData?.['Kg Terpakai']) > 0,
                     totalHarga: props.initialData?.['Total Harga']
@@ -733,17 +864,23 @@ watch(() => props.isOpen, (newVal) => {
                 formData.value['No Telpon'] = matchedCust['No Telpon'] || '';
             }
 
-            imagePreview.value = formData.value.Foto || '';
+            imagePreview.value = formData.value.Foto ? getCloudinaryThumbUrl(formData.value.Foto) : '';
             // Parse Detail Layanan JSON
             try {
                 const parsed = JSON.parse(formData.value['Detail Layanan JSON'] || '{}');
                 const items = parsed.items || [];
                 txItems.value = items.map((t, idx) => {
-                    const type = t.satuan === 'Kg' ? 'Kiloan' : 'Satuan';
-                    const foundSrv = type === 'Kiloan'
-                        ? kiloanItems.value.find(k => k['Nama Layanan'] === t.nama)
-                        : satuanItems.value.find(s => s['Nama Layanan'] === t.nama);
-                    const srvId = foundSrv ? ((type === 'Kiloan' ? 'K-' : 'S-') + foundSrv.ID) : '';
+                    let type = 'Satuan';
+                    if (t.satuan === 'Kg') type = 'Kiloan';
+                    else if (t.satuan === 'Paket') type = 'Member';
+
+                    let foundSrv = null;
+                    if (type === 'Kiloan') foundSrv = kiloanItems.value.find(k => k['Nama Layanan'] === t.nama);
+                    else if (type === 'Member') foundSrv = memberItems.value.find(m => m['Nama Paket'] === t.nama);
+                    else foundSrv = satuanItems.value.find(s => s['Nama Layanan'] === t.nama);
+
+                    const prefix = type === 'Kiloan' ? 'K-' : (type === 'Member' ? 'M-' : 'S-');
+                    const srvId = foundSrv ? (prefix + foundSrv.ID) : '';
                     return {
                         id: idx + 1,
                         type: type,
@@ -765,7 +902,7 @@ watch(() => props.isOpen, (newVal) => {
             formData.value = {
                 ID: '', 'No Nota': '', 'ID Pelanggan': '', 'Nama Pelanggan': '', 'No Telpon': '',
                 Status: 'Proses', Pembayaran: 'Belum Lunas', 'Cara Bayar': '', 'Total Harga': 0, Diskon: 0, 'Sisa Bayar': 0, DP: 0,
-                'Layanan': '', 'Detail Layanan JSON': '[]', 'Foto': '', 'Waktu Masuk': '', 'Kg Terpakai': 0, 'Potongan Member': 0
+                'Layanan': '', 'Detail Layanan JSON': '[]', 'Foto': '', 'Pewangi': '', 'Waktu Masuk': '', 'Kg Terpakai': 0, 'Potongan Member': 0
             };
             txItems.value = [{ id: 1, type: '', serviceId: '', price: 0, qty: 1, subtotal: 0, showDropdown: false, searchQuery: '' }];
             itemIdCounter = 1;
@@ -902,12 +1039,21 @@ watch(() => props.isOpen, (newVal) => {
                                                     <span class="text-[0.6875rem] font-bold text-teal-600">Rp {{ formatRupiah(s['Harga/Pcs']) }} / Pcs</span>
                                                 </div>
                                                 <div v-if="filteredSatuan(item.searchQuery).length === 0 && item.searchQuery" class="py-2 px-3 text-xs text-slate-400 italic">Tidak ditemukan...</div>
+
+                                                <template v-if="memberItems.length > 0">
+                                                    <div class="py-1 px-3 text-[0.625rem] font-black tracking-widest text-indigo-500 uppercase bg-indigo-50/70 border-b border-indigo-100 border-t border-t-slate-200 mt-1">Paket Member (Tambah Kuota)</div>
+                                                    <div v-for="m in filteredMember(item.searchQuery)" :key="'M-'+m.ID" @mousedown.prevent="selectService(item, index, 'M-'+m.ID, m)" class="py-2 px-3 hover:bg-indigo-50 cursor-pointer border-b border-slate-50 transition-colors">
+                                                        <span class="font-bold block text-slate-700 text-[1rem] mb-0.5">{{ m['Nama Paket'] }}</span>
+                                                        <span class="text-[0.6875rem] font-bold text-indigo-600">+{{ m['Kuota (Kg)'] }} Kg • Rp {{ formatRupiah(m['Harga']) }}</span>
+                                                    </div>
+                                                    <div v-if="filteredMember(item.searchQuery).length === 0 && item.searchQuery" class="py-2 px-3 text-xs text-slate-400 italic">Tidak ditemukan...</div>
+                                                </template>
                                             </div>
                                         </div>
                                         
                                         <div class="flex gap-3 items-end">
                                             <div class="w-1/3">
-                                                <label class="block text-[0.625rem] font-black text-slate-400 mb-1.5 uppercase">{{ item.type === 'Kiloan' ? 'Bobot (Kg)' : 'Qty (Pcs)' }}</label>
+                                                <label class="block text-[0.625rem] font-black text-slate-400 mb-1.5 uppercase">{{ item.type === 'Kiloan' ? 'Bobot (Kg)' : (item.type === 'Member' ? 'Qty (Paket)' : 'Qty (Pcs)') }}</label>
                                                 <input type="number" step="any" min="1" v-model.number="item.qty" @focus="handleQtyFocus($event)" @input="calculateItemSubtotal(item)" @blur="finalizeItemQty(item)" @keydown.enter.prevent="finalizeItemQty(item); focusDiskon()" class="qty-input w-full px-3 py-2.5 rounded-xl bg-white border border-slate-200 focus:border-teal-400 outline-none text-sm font-black text-slate-700 text-center" :id="`qty-input-${index}`">
                                             </div>
                                             <div class="w-2/3">
@@ -926,6 +1072,14 @@ watch(() => props.isOpen, (newVal) => {
                                 <button type="button" @click="addServiceRow" class="mt-4 w-full bg-gradient-to-r from-teal-50 to-teal-100 hover:from-teal-100 hover:to-teal-200 text-teal-700 font-bold py-3 rounded-xl border border-teal-200 transition-colors flex justify-center items-center text-sm shadow-sm active:scale-95">
                                     <i class="ph-bold ph-plus-circle mr-2 text-lg"></i> Tambah Layanan Lain
                                 </button>
+
+                                <div v-if="pewangiItems.length > 0" class="mt-4 pt-4 border-t border-slate-100">
+                                    <label class="block text-[0.6875rem] font-bold text-slate-600 mb-1.5 uppercase">Pilihan Pewangi (Opsional)</label>
+                                    <select v-model="formData.Pewangi" class="w-full px-4 py-3 rounded-xl bg-slate-50 border border-slate-200 outline-none text-sm font-bold text-slate-700 focus:ring-2 focus:ring-teal-300">
+                                        <option value="">- Default / Tanpa Pewangi Khusus -</option>
+                                        <option v-for="pw in pewangiItems" :key="pw.ID" :value="pw['Nama Pewangi']">{{ pw['Nama Pewangi'] }}</option>
+                                    </select>
+                                </div>
                             </div>
 
                             <!-- Section Pembayaran & Dokumentasi -->
@@ -936,7 +1090,7 @@ watch(() => props.isOpen, (newVal) => {
                                 
                                 <div class="flex flex-row items-stretch gap-3 sm:gap-4">
                                     <!-- Foto Placeholder -->
-                                    <div class="w-[35%] sm:w-1/4 flex-shrink-0 pt-[22px] sm:pt-0">
+                                    <div class="w-[35%] sm:w-1/4 flex-shrink-0 pt-[22px] sm:pt-0 relative">
                                         <label class="block text-[0.6875rem] font-bold text-slate-600 mb-1.5 uppercase opacity-0 hidden sm:block">Foto</label>
                                         <div @click="takePicture" class="relative overflow-hidden w-full h-full min-h-[120px] border-2 border-dashed border-slate-300 rounded-2xl flex items-center justify-center bg-slate-50 group hover:border-slate-400 transition-colors cursor-pointer" title="Ambil Foto Nota / Cucian">
                                             <input type="file" id="hiddenFileInput" accept="image/*" @change="handleFileChange" class="hidden">
@@ -945,6 +1099,9 @@ watch(() => props.isOpen, (newVal) => {
                                             <div v-if="imagePreview" class="absolute inset-0 bg-slate-900/30 flex items-center justify-center z-0">
                                                 <i class="ph-fill ph-check-circle text-white drop-shadow-md text-3xl sm:text-4xl shadow-slate-900"></i>
                                             </div>
+                                            <button v-if="imagePreview" type="button" @click.stop="clearPhoto" title="Hapus Foto" class="absolute top-1.5 right-1.5 w-6 h-6 rounded-full bg-rose-600 text-white flex items-center justify-center shadow z-10 hover:bg-rose-700">
+                                                <i class="ph-bold ph-x text-xs"></i>
+                                            </button>
 
                                             <div v-else class="flex flex-col items-center justify-center text-slate-300 group-hover:text-slate-400 transition-colors">
                                                 <i class="ph-bold ph-camera text-3xl sm:text-4xl"></i>

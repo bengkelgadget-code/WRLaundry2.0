@@ -267,7 +267,7 @@ const isViewOnly = ref(false);
 const filteredAndSortedData = computed(() => {
     if (!currentConfig.value) return [];
     
-    let data = store.appData[currentConfig.value.storeKey] || [];
+    let data = [...(store.appData[currentConfig.value.storeKey] || [])];
     
     if (searchQuery.value) {
         const q = searchQuery.value.toLowerCase();

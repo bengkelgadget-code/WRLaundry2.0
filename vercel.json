@@ -1,15 +1,146 @@
 {
   "headers": [
     {
-      "source": "/(.*)",
+      "source": "/version.json",
+      "has": [
+        {
+          "type": "header",
+          "key": "Origin",
+          "value": "https://localhost"
+        }
+      ],
       "headers": [
         {
           "key": "Access-Control-Allow-Origin",
-          "value": "*"
+          "value": "https://localhost"
         },
         {
           "key": "Access-Control-Allow-Methods",
           "value": "GET,OPTIONS"
+        },
+        {
+          "key": "Vary",
+          "value": "Origin"
+        }
+      ]
+    },
+    {
+      "source": "/version.json",
+      "has": [
+        {
+          "type": "header",
+          "key": "Origin",
+          "value": "http://localhost"
+        }
+      ],
+      "headers": [
+        {
+          "key": "Access-Control-Allow-Origin",
+          "value": "http://localhost"
+        },
+        {
+          "key": "Access-Control-Allow-Methods",
+          "value": "GET,OPTIONS"
+        },
+        {
+          "key": "Vary",
+          "value": "Origin"
+        }
+      ]
+    },
+    {
+      "source": "/version.json",
+      "has": [
+        {
+          "type": "header",
+          "key": "Origin",
+          "value": "capacitor://localhost"
+        }
+      ],
+      "headers": [
+        {
+          "key": "Access-Control-Allow-Origin",
+          "value": "capacitor://localhost"
+        },
+        {
+          "key": "Access-Control-Allow-Methods",
+          "value": "GET,OPTIONS"
+        },
+        {
+          "key": "Vary",
+          "value": "Origin"
+        }
+      ]
+    },
+    {
+      "source": "/update.zip",
+      "has": [
+        {
+          "type": "header",
+          "key": "Origin",
+          "value": "https://localhost"
+        }
+      ],
+      "headers": [
+        {
+          "key": "Access-Control-Allow-Origin",
+          "value": "https://localhost"
+        },
+        {
+          "key": "Access-Control-Allow-Methods",
+          "value": "GET,OPTIONS"
+        },
+        {
+          "key": "Vary",
+          "value": "Origin"
+        }
+      ]
+    },
+    {
+      "source": "/update.zip",
+      "has": [
+        {
+          "type": "header",
+          "key": "Origin",
+          "value": "http://localhost"
+        }
+      ],
+      "headers": [
+        {
+          "key": "Access-Control-Allow-Origin",
+          "value": "http://localhost"
+        },
+        {
+          "key": "Access-Control-Allow-Methods",
+          "value": "GET,OPTIONS"
+        },
+        {
+          "key": "Vary",
+          "value": "Origin"
+        }
+      ]
+    },
+    {
+      "source": "/update.zip",
+      "has": [
+        {
+          "type": "header",
+          "key": "Origin",
+          "value": "capacitor://localhost"
+        }
+      ],
+      "headers": [
+        {
+          "key": "Access-Control-Allow-Origin",
+          "value": "capacitor://localhost"
+        },
+        {
+          "key": "Access-Control-Allow-Methods",
+          "value": "GET,OPTIONS"
+        },
+        {
+          "key": "Vary",
+          "value": "Origin"
         }
       ]
     }

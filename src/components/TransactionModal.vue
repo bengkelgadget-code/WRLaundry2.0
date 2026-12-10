@@ -1,6 +1,7 @@
 <script setup>
 import { ref, watch, computed } from 'vue';
 import { useAppStore, PAYMENT_STATUSES, TX_STATUSES, PAYMENT_METHODS } from '../stores/useAppStore';
+import { getCloudinaryDetailUrl } from '../utils/cloudinary';
 
 const store = useAppStore();
 
@@ -17,6 +18,8 @@ const props = defineProps({
 const emit = defineEmits(['close', 'save', 'edit']);
 
 const formData = ref({});
+const imageLoadError = ref(false);
+const isPhotoZoomOpen = ref(false);
 
 // Default fields to show in the modal, in order
 const displayFields = [
@@ -36,6 +39,8 @@ const displayFields = [
 ];
 
 watch(() => props.isOpen, (newVal) => {
+    imageLoadError.value = false;
+    isPhotoZoomOpen.value = false;
     if (newVal && props.initialData) {
         const legacyMethod = store.extractLegacyPaymentMethod(props.initialData.Pembayaran);
         formData.value = {
@@ -160,17 +165,12 @@ const calculatedValues = computed(() => {
 });
 
 const txImage = computed(() => {
-    let url = formData.value?.Foto || '';
-    if (!url) return '';
-    if (url.includes('drive.google.com') || url.includes('docs.google.com')) {
-        let m = url.match(/id=([^&]+)/) || url.match(/\/d\/([a-zA-Z0-9_-]+)/);
-        if (m) {
-            // Use Google Drive thumbnail API which is much more reliable for <img> tags
-            return `https://drive.google.com/thumbnail?id=${m[1]}&sz=w800`;
-        }
-    }
-    return url;
+    return getCloudinaryDetailUrl(formData.value?.Foto || '');
 });
+
+const txRawPhotoUrl = computed(() => String(formData.value?.Foto || '').trim());
+const isBase64Photo = computed(() => txRawPhotoUrl.value.startsWith('data:image/'));
+const hasPendingPhotoUpload = computed(() => Boolean(formData.value?.ID && store.hasPendingPhotoUpload(formData.value.ID)));
 
 </script>
 
@@ -309,18 +309,54 @@ const txImage = computed(() => {
                         
                         <!-- Lampiran Foto -->
                         <div class="bg-white p-3 rounded-3xl shadow-sm border border-slate-100 flex-1 flex flex-col">
-                            <h4 class="text-[0.625rem] font-black text-slate-400 uppercase tracking-widest mb-2 border-b border-slate-100 pb-2 flex items-center shrink-0">
-                                <i class="ph-bold ph-camera mr-2"></i> Lampiran Foto
-                            </h4>
-                            <a v-if="txImage" :href="formData.Foto" target="_blank" class="block w-full flex-1 min-h-[300px] rounded-2xl overflow-hidden border border-slate-200 shadow-sm hover:shadow-md transition-shadow relative group bg-slate-100/50">
-                                <img :src="txImage" class="absolute inset-0 w-full h-full object-contain p-1" alt="Foto Transaksi" onerror="this.src='https://placehold.co/400x400/f8fafc/94a3b8?text=Gagal+Memuat+Foto'" />
+                            <div class="flex items-center justify-between gap-2 mb-2 border-b border-slate-100 pb-2 shrink-0">
+                                <h4 class="text-[0.625rem] font-black text-slate-400 uppercase tracking-widest flex items-center">
+                                    <i class="ph-bold ph-camera mr-2"></i> Lampiran Foto
+                                </h4>
+                                <button
+                                    v-if="hasPendingPhotoUpload"
+                                    type="button"
+                                    @click="store.flushSyncQueue(true)"
+                                    :disabled="store.isFlushingSyncQueue"
+                                    class="px-2 py-0.5 rounded-full bg-amber-100 hover:bg-amber-200 text-amber-800 text-[0.5625rem] font-black uppercase tracking-wide flex items-center gap-1 transition"
+                                >
+                                    <i :class="['ph-bold', store.isFlushingSyncQueue ? 'ph-spinner animate-spin' : 'ph-cloud-arrow-up']"></i>
+                                    {{ store.isFlushingSyncQueue ? 'Mengunggah...' : 'Antrean Upload' }}
+                                </button>
+                            </div>
+                            <button
+                                v-if="txImage && !imageLoadError"
+                                type="button"
+                                @click="isPhotoZoomOpen = true"
+                                title="Perbesar Foto Detail (Timbangan)"
+                                class="block w-full flex-1 min-h-[300px] rounded-2xl overflow-hidden border border-slate-200 shadow-sm hover:shadow-md transition-shadow relative group bg-slate-100/50 cursor-zoom-in"
+                            >
+                                <img :src="txImage" @error="imageLoadError = true" class="absolute inset-0 w-full h-full object-contain p-1" alt="Foto Transaksi" />
                                 <div class="absolute inset-0 bg-slate-900/40 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center">
                                     <i class="ph-bold ph-arrows-out text-3xl text-white drop-shadow-md"></i>
                                 </div>
-                            </a>
+                            </button>
                             <div v-else class="w-full py-10 bg-slate-100/50 rounded-2xl border border-dashed border-slate-300 flex flex-col items-center justify-center text-slate-400">
                                 <i class="ph-duotone ph-image-broken text-4xl mb-2"></i>
-                                <span class="text-[0.625rem] font-black uppercase tracking-widest text-slate-400">Tidak Ada Foto</span>
+                                <span class="text-[0.625rem] font-black uppercase tracking-widest text-slate-400">{{ imageLoadError ? 'Gagal Memuat Foto' : 'Tidak Ada Foto' }}</span>
+                            </div>
+                        </div>
+                        
+                        <!-- Lightbox Zoom Foto Detail (1600px) -->
+                        <div v-if="isPhotoZoomOpen && txImage" class="fixed inset-0 z-[10050] bg-slate-950/90 backdrop-blur-sm flex flex-col p-3 sm:p-6">
+                            <div class="flex items-center justify-between gap-3 mb-3 shrink-0">
+                                <span class="text-xs font-bold text-white/90 truncate">Detail Foto • {{ formData['No Nota'] || formData.ID }}</span>
+                                <div class="flex items-center gap-2 shrink-0">
+                                    <a v-if="!isBase64Photo" :href="txRawPhotoUrl" target="_blank" rel="noopener noreferrer" class="px-3 py-1.5 rounded-xl bg-white/15 hover:bg-white/25 text-white text-xs font-bold flex items-center gap-1.5 transition">
+                                        <i class="ph-bold ph-arrow-square-out"></i> Buka Asli
+                                    </a>
+                                    <button type="button" @click="isPhotoZoomOpen = false" class="w-9 h-9 rounded-full bg-white/15 hover:bg-rose-500 text-white flex items-center justify-center transition">
+                                        <i class="ph-bold ph-x text-lg"></i>
+                                    </button>
+                                </div>
+                            </div>
+                            <div class="flex-1 min-h-0 flex items-center justify-center overflow-auto" @click.self="isPhotoZoomOpen = false">
+                                <img :src="txImage" class="max-w-full max-h-full object-contain rounded-xl shadow-2xl" alt="Detail Foto Transaksi" />
                             </div>
                         </div>
                     </div>
