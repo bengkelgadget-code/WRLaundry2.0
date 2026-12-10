@@ -53,10 +53,15 @@ const router = createRouter({
   ]
 });
 
-// Setup Firebase Auth guard (default-deny; localStorage TIDAK pernah dipercaya sebagai otorisasi)
+// Setup Firebase Auth guard (default-deny; localStorage TIDAK pernah dipercaya sebagai otorisasi permanen)
 router.beforeEach(async (to, from) => {
   const { useAppStore } = await import('../stores/useAppStore');
   const store = useAppStore();
+
+  // Terapkan syncQueue offline tertunda ke snapshot cache boot lebih awal (sekali di first paint)
+  if (store.hasLoadedAnyData && (store.syncQueue || []).length > 0 && !store.hasFreshSync) {
+    store.applyPendingSyncQueueToAppData();
+  }
 
   // Jika navigasi berasal dari halaman admin menuju login setelah sesi lokal dihapus (mis. logout di StaffView)
   if (from.path.startsWith('/admin') && to.name === 'login' && !store.currentUser && !localStorage.getItem('zettbotUserAuth')) {
@@ -64,7 +69,32 @@ router.beforeEach(async (to, from) => {
     return true;
   }
 
-  // Wajib menunggu Firebase Auth state + validasi ID token; abaikan zettbotUserAuth sebagai bukti login
+  // Jalur cepat first-paint saat cold start SEBELUM Firebase Auth selesai hidrasi:
+  // Hanya tampilkan shell + data cache lokal terikat UID, sementara Firebase Auth + RTDB tetap diverifikasi di latar
+  if (!store.authReady) {
+    if (store.hasOptimisticCachedSession) {
+      const cachedRole = store.normalizeUserRole(store.currentUser?.Role);
+      store.verifyAuthSessionInBackground(router);
+      if (to.name === 'login' || to.path === '/') {
+        return cachedRole === 'STAFF' ? '/admin/staff' : '/admin';
+      }
+      if (cachedRole === 'STAFF' && to.path !== '/admin/staff') {
+        return '/admin/staff';
+      }
+      return true;
+    }
+
+    // Tidak ada sesi/cache lokal: tampilkan layar Login seketika tanpa menunggu jaringan
+    if (!localStorage.getItem('zettbotUserAuth')) {
+      store.verifyAuthSessionInBackground(router);
+      if (to.name !== 'login') {
+        return { name: 'login' };
+      }
+      return true;
+    }
+  }
+
+  // Wajib menunggu Firebase Auth state + validasi ID token; zettbotUserAuth saja (tanpa cache UID terverifikasi) DITOLAK
   const fbUser = await store.waitForAuthReady();
 
   if (!fbUser) {
@@ -75,8 +105,9 @@ router.beforeEach(async (to, from) => {
     return true;
   }
 
-  // Ambil profil, keberadaan, status aktif, dan Role langsung dari node users di RTDB berdasarkan UID
-  const userProfile = await store.resolveAuthenticatedUser(fbUser, true);
+  // Saat sesi sudah diverifikasi di runtime ini & watcher realtime aktif, hindari unduh ulang appData/users tiap pindah menu
+  const needFreshUserCheck = !store.authVerifiedOnce || !store.currentUser;
+  const userProfile = await store.resolveAuthenticatedUser(fbUser, needFreshUserCheck);
   const role = store.normalizeUserRole(userProfile?.Role);
 
   if (!userProfile || !role) {

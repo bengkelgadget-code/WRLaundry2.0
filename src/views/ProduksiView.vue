@@ -298,7 +298,7 @@ const handleModalEdit = (data) => {
             </div>
 
             <div class="bg-surface rounded-2xl shadow-sm border border-line flex flex-col flex-1 overflow-hidden min-h-0 min-w-0">
-                <div class="p-2.5 sm:p-5 flex flex-col lg:flex-row justify-between items-start lg:items-center bg-surface z-10 shrink-0 gap-2.5 sm:gap-3 border-b border-line">
+                <div class="p-2.5 sm:p-5 flex flex-col lg:flex-row justify-between items-start lg:items-center bg-brand-50 z-10 shrink-0 gap-2.5 sm:gap-3 border-b border-brand-200">
                     <!-- Left Side: Date Filters and Bulk Actions -->
                     <div class="flex items-center gap-2 overflow-x-auto min-w-0 w-full lg:w-auto shrink-0 flex-wrap">
                         

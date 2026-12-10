@@ -40,16 +40,16 @@ const handleLogin = async () => {
 </script>
 
 <template>
-    <div class="fixed inset-0 bg-surface-subtle z-[100] flex flex-col items-center justify-center p-6">
-        <div class="bg-surface border border-line rounded-2xl shadow-md w-full max-w-md overflow-hidden flex flex-col fade-in z-10">
-            <div class="p-8 sm:p-10 pb-5 flex flex-col items-center relative">
-                <div class="w-16 h-16 bg-ink rounded-2xl flex items-center justify-center mb-5 shadow-sm overflow-hidden">
+    <div class="fixed inset-0 bg-brand-50 z-[100] flex flex-col items-center justify-center p-6">
+        <div class="bg-surface border border-brand-200 rounded-2xl shadow-md w-full max-w-md overflow-hidden flex flex-col fade-in z-10">
+            <div class="p-8 pb-7 bg-brand-700 text-white flex flex-col items-center relative border-b border-brand-800">
+                <div class="w-16 h-16 bg-brand-800 border border-brand-600 rounded-2xl flex items-center justify-center mb-4 shadow-xs overflow-hidden">
                     <i class="ph-bold ph-washing-machine text-3xl text-white"></i>
                 </div>
-                <h2 class="text-2xl font-black text-ink tracking-tight mb-1 text-center">Waroenk Laundry</h2>
-                <p class="text-[0.6875rem] text-muted font-bold tracking-widest uppercase">System Authorization</p>
+                <h2 class="text-2xl font-black text-white tracking-tight mb-1 text-center">Waroenk Laundry</h2>
+                <p class="text-[0.6875rem] text-brand-50 font-bold tracking-widest uppercase">System Authorization</p>
             </div>
-            <div class="p-8 sm:p-10 pt-4 bg-surface">
+            <div class="p-8 sm:p-9 bg-surface">
                 <div v-if="displayError" class="mb-5 p-3.5 rounded-xl bg-danger-50 border border-danger-200 text-danger-700 text-xs font-bold flex items-start gap-2.5 fade-in">
                     <i class="ph-bold ph-warning-circle text-base shrink-0 mt-0.5"></i>
                     <span>{{ displayError }}</span>

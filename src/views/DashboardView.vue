@@ -3,12 +3,31 @@ import { ref, computed, watch, onMounted } from 'vue';
 import { useAppStore, parseWaktuMasukDate, sortProduksiListByWaktuDesc } from '../stores/useAppStore';
 
 const store = useAppStore();
-const selectedMonth = ref('');
 
-// Initialize month filter to current month (YYYY-MM)
+const formatYmdLocal = (d) => {
+    const y = d.getFullYear();
+    const m = String(d.getMonth() + 1).padStart(2, '0');
+    const day = String(d.getDate()).padStart(2, '0');
+    return `${y}-${m}-${day}`;
+};
+
+const parseYmdLocal = (ymdStr, fallbackDate = new Date()) => {
+    if (ymdStr && /^\d{4}-\d{2}-\d{2}$/.test(ymdStr)) {
+        const [y, m, d] = ymdStr.split('-').map(n => parseInt(n, 10));
+        if (!Number.isNaN(y) && !Number.isNaN(m) && !Number.isNaN(d)) {
+            return new Date(y, m - 1, d);
+        }
+    }
+    return new Date(fallbackDate.getFullYear(), fallbackDate.getMonth(), fallbackDate.getDate());
+};
+
 const initDate = new Date();
+const initTodayYmd = formatYmdLocal(initDate);
 const initMonthStr = String(initDate.getMonth() + 1).padStart(2, '0');
-selectedMonth.value = `${initDate.getFullYear()}-${initMonthStr}`;
+
+const selectedDailyDate = ref(initTodayYmd);
+const selectedWeekEndDate = ref(initTodayYmd);
+const selectedMonth = ref(`${initDate.getFullYear()}-${initMonthStr}`);
 
 const parseTxDate = (dateStr) => parseWaktuMasukDate(dateStr);
 
@@ -59,10 +78,10 @@ const getTransactionKg = (tx) => {
 };
 
 const getTxFinanceBreakdown = (item) => {
-    if (!item) return { isBatal: true, omzet: 0, piutang: 0, dpMasuk: 0 };
+    if (!item) return { isBatal: true, omzet: 0, piutang: 0, dpMasuk: 0, total: 0 };
     const status = store.normalizeTxStatus(item['Status']);
     if (status === 'Batal') {
-        return { isBatal: true, omzet: 0, piutang: 0, dpMasuk: 0 };
+        return { isBatal: true, omzet: 0, piutang: 0, dpMasuk: 0, total: 0 };
     }
     const total = Math.max(0, parseRupiah(item['Total Harga']));
     const pmb = store.normalizePaymentStatus(item['Pembayaran'], {
@@ -70,22 +89,28 @@ const getTxFinanceBreakdown = (item) => {
         totalHarga: total
     });
     if (pmb === 'Lunas') {
-        return { isBatal: false, omzet: total, piutang: 0, dpMasuk: 0 };
+        return { isBatal: false, omzet: total, piutang: 0, dpMasuk: 0, total };
     }
     if (pmb === 'DP') {
         const dp = Math.min(Math.max(0, parseRupiah(item['DP'])), total);
-        return { isBatal: false, omzet: 0, piutang: Math.max(0, total - dp), dpMasuk: dp };
+        const sisa = Math.max(0, total - dp);
+        return { isBatal: false, omzet: 0, piutang: sisa, dpMasuk: dp, total: dp + sisa };
     }
     if (pmb === 'Potong Kuota') {
-        return { isBatal: false, omzet: 0, piutang: total > 0 ? total : 0, dpMasuk: 0 };
+        const sisaKuota = total > 0 ? total : 0;
+        return { isBatal: false, omzet: 0, piutang: sisaKuota, dpMasuk: 0, total: sisaKuota };
     }
-    return { isBatal: false, omzet: 0, piutang: total, dpMasuk: 0 };
+    return { isBatal: false, omzet: 0, piutang: total, dpMasuk: 0, total };
 };
 
 const requiredCoverageStartMs = computed(() => {
-    const today = new Date();
-    const weekStart = new Date(today.getFullYear(), today.getMonth(), today.getDate() - 6, 0, 0, 0, 0).getTime();
+    const dailyObj = parseYmdLocal(selectedDailyDate.value);
+    const dailyStart = new Date(dailyObj.getFullYear(), dailyObj.getMonth(), dailyObj.getDate(), 0, 0, 0, 0).getTime();
 
+    const weekEndObj = parseYmdLocal(selectedWeekEndDate.value);
+    const weekStart = new Date(weekEndObj.getFullYear(), weekEndObj.getMonth(), weekEndObj.getDate() - 6, 0, 0, 0, 0).getTime();
+
+    const today = new Date();
     let selY = today.getFullYear();
     let selM = today.getMonth() + 1;
     if (selectedMonth.value && selectedMonth.value.includes('-')) {
@@ -98,7 +123,7 @@ const requiredCoverageStartMs = computed(() => {
         }
     }
     const monthStart = new Date(selY, selM - 1, 1, 0, 0, 0, 0).getTime();
-    return Math.min(weekStart, monthStart);
+    return Math.min(dailyStart, weekStart, monthStart);
 });
 
 const ensureDashboardPeriodData = () => {
@@ -120,24 +145,24 @@ watch(
 );
 
 const dashboardStats = computed(() => {
-    let masuk = 0, proses = 0, selesai = 0, batal = 0, batalTotal = 0, pendapatan = 0, dpMasuk = 0, piutang = 0;
+    let masuk = 0, proses = 0, selesai = 0, batal = 0, batalTotal = 0, pendapatan = 0, dpMasuk = 0, piutang = 0, total = 0;
     const produksi = store.appData.produksi || [];
     
-    const today = new Date();
-    const todayY = today.getFullYear();
-    const todayM = today.getMonth();
-    const todayD = today.getDate();
+    const selDay = parseYmdLocal(selectedDailyDate.value);
+    const selY = selDay.getFullYear();
+    const selM = selDay.getMonth();
+    const selD = selDay.getDate();
 
     produksi.forEach(item => {
         if (!item) return;
         const status = store.normalizeTxStatus(item['Status']);
         const txDate = parseTxDate(item['Waktu Masuk']);
-        const isToday = Boolean(txDate && txDate.getFullYear() === todayY && txDate.getMonth() === todayM && txDate.getDate() === todayD);
+        const isSelectedDay = Boolean(txDate && txDate.getFullYear() === selY && txDate.getMonth() === selM && txDate.getDate() === selD);
 
         if (status === 'Batal') {
             batalTotal++;
-            if (isToday) batal++;
-            return; // Kecualikan transaksi Batal dari pesanan aktif & omzet/DP/piutang
+            if (isSelectedDay) batal++;
+            return; // Kecualikan transaksi Batal dari pesanan aktif & omzet/DP/piutang/total
         }
 
         if (status === 'Proses') {
@@ -146,41 +171,47 @@ const dashboardStats = computed(() => {
             selesai++;
         }
 
-        if (isToday) {
+        if (isSelectedDay) {
             const fin = getTxFinanceBreakdown(item);
             masuk++;
             pendapatan += fin.omzet;
             dpMasuk += fin.dpMasuk;
             piutang += fin.piutang;
+            total += fin.total;
         }
     });
 
-    return { masuk, proses, selesai, batal, batalTotal, pendapatan, dpMasuk, piutang };
+    const isTodaySelected = formatYmdLocal(selDay) === formatYmdLocal(new Date());
+    const dateShort = selDay.toLocaleDateString('id-ID', { day: '2-digit', month: 'short', year: 'numeric' });
+    const periodLabel = isTodaySelected ? `Hari Ini • ${dateShort}` : dateShort;
+
+    return { masuk, proses, selesai, batal, batalTotal, pendapatan, dpMasuk, piutang, total, dateShort, periodLabel, isTodaySelected };
 });
 
 const laporanKg = computed(() => {
     const produksi = store.appData.produksi || [];
-    const today = new Date();
-    const todayY = today.getFullYear();
-    const todayM = today.getMonth();
-    const todayD = today.getDate();
+    const selDay = parseYmdLocal(selectedDailyDate.value);
+    const dayY = selDay.getFullYear();
+    const dayM = selDay.getMonth();
+    const dayD = selDay.getDate();
 
-    // 7 days rolling period (6 days ago + today)
-    const weekStart = new Date(todayY, todayM, todayD - 6, 0, 0, 0);
-    const weekEnd = new Date(todayY, todayM, todayD, 23, 59, 59);
+    // 7 days rolling period ending on selectedWeekEndDate
+    const weekEndDay = parseYmdLocal(selectedWeekEndDate.value);
+    const weekStart = new Date(weekEndDay.getFullYear(), weekEndDay.getMonth(), weekEndDay.getDate() - 6, 0, 0, 0, 0);
+    const weekEnd = new Date(weekEndDay.getFullYear(), weekEndDay.getMonth(), weekEndDay.getDate(), 23, 59, 59, 999);
 
     // Selected month parsing
-    let selY = todayY;
-    let selM = todayM + 1;
+    let selY = new Date().getFullYear();
+    let selM = new Date().getMonth() + 1;
     if (selectedMonth.value && selectedMonth.value.includes('-')) {
         const parts = selectedMonth.value.split('-');
         selY = parseInt(parts[0], 10);
         selM = parseInt(parts[1], 10);
     }
 
-    let harian = { kg: 0, trx: 0, pendapatan: 0, dpMasuk: 0, piutang: 0, batal: 0 };
-    let mingguan = { kg: 0, trx: 0, pendapatan: 0, dpMasuk: 0, piutang: 0, batal: 0 };
-    let bulanan = { kg: 0, trx: 0, pendapatan: 0, dpMasuk: 0, piutang: 0, batal: 0 };
+    let harian = { kg: 0, trx: 0, pendapatan: 0, dpMasuk: 0, piutang: 0, total: 0, batal: 0 };
+    let mingguan = { kg: 0, trx: 0, pendapatan: 0, dpMasuk: 0, piutang: 0, total: 0, batal: 0 };
+    let bulanan = { kg: 0, trx: 0, pendapatan: 0, dpMasuk: 0, piutang: 0, total: 0, batal: 0 };
 
     produksi.forEach(item => {
         if (!item) return;
@@ -190,8 +221,8 @@ const laporanKg = computed(() => {
         const fin = getTxFinanceBreakdown(item);
         const kg = fin.isBatal ? 0 : getTransactionKg(item);
 
-        // Harian
-        if (txDate.getFullYear() === todayY && txDate.getMonth() === todayM && txDate.getDate() === todayD) {
+        // Harian (mengikuti selectedDailyDate)
+        if (txDate.getFullYear() === dayY && txDate.getMonth() === dayM && txDate.getDate() === dayD) {
             if (fin.isBatal) {
                 harian.batal += 1;
             } else {
@@ -200,10 +231,11 @@ const laporanKg = computed(() => {
                 harian.pendapatan += fin.omzet;
                 harian.dpMasuk += fin.dpMasuk;
                 harian.piutang += fin.piutang;
+                harian.total += fin.total;
             }
         }
 
-        // Mingguan (7 Hari Terakhir)
+        // Mingguan (7 hari berakhir pada selectedWeekEndDate)
         if (txDate >= weekStart && txDate <= weekEnd) {
             if (fin.isBatal) {
                 mingguan.batal += 1;
@@ -213,10 +245,11 @@ const laporanKg = computed(() => {
                 mingguan.pendapatan += fin.omzet;
                 mingguan.dpMasuk += fin.dpMasuk;
                 mingguan.piutang += fin.piutang;
+                mingguan.total += fin.total;
             }
         }
 
-        // Bulanan (Filter)
+        // Bulanan (mengikuti selectedMonth)
         if (txDate.getFullYear() === selY && (txDate.getMonth() + 1) === selM) {
             if (fin.isBatal) {
                 bulanan.batal += 1;
@@ -226,11 +259,19 @@ const laporanKg = computed(() => {
                 bulanan.pendapatan += fin.omzet;
                 bulanan.dpMasuk += fin.dpMasuk;
                 bulanan.piutang += fin.piutang;
+                bulanan.total += fin.total;
             }
         }
     });
 
     const formatShortDate = (d) => `${String(d.getDate()).padStart(2, '0')}/${String(d.getMonth() + 1).padStart(2, '0')}`;
+    const isTodayDaily = formatYmdLocal(selDay) === formatYmdLocal(new Date());
+    const dailyLabel = isTodayDaily
+        ? `Hari Ini (${selDay.toLocaleDateString('id-ID', { day: '2-digit', month: 'short', year: 'numeric' })})`
+        : selDay.toLocaleDateString('id-ID', { day: '2-digit', month: 'short', year: 'numeric' });
+    const weekStartStr = formatShortDate(weekStart);
+    const weekEndStr = formatShortDate(weekEndDay);
+    const monthLabel = new Date(selY, selM - 1, 1).toLocaleDateString('id-ID', { month: 'long', year: 'numeric' });
 
     return {
         harian: {
@@ -239,7 +280,9 @@ const laporanKg = computed(() => {
             pendapatan: harian.pendapatan,
             dpMasuk: harian.dpMasuk,
             piutang: harian.piutang,
-            batal: harian.batal
+            total: harian.total,
+            batal: harian.batal,
+            periodLabel: dailyLabel
         },
         mingguan: {
             kg: Math.round(mingguan.kg * 10) / 10,
@@ -247,9 +290,11 @@ const laporanKg = computed(() => {
             pendapatan: mingguan.pendapatan,
             dpMasuk: mingguan.dpMasuk,
             piutang: mingguan.piutang,
+            total: mingguan.total,
             batal: mingguan.batal,
-            startDateStr: formatShortDate(weekStart),
-            endDateStr: formatShortDate(today)
+            startDateStr: weekStartStr,
+            endDateStr: weekEndStr,
+            periodLabel: `7 Hari (${weekStartStr} - ${weekEndStr})`
         },
         bulanan: {
             kg: Math.round(bulanan.kg * 10) / 10,
@@ -257,10 +302,82 @@ const laporanKg = computed(() => {
             pendapatan: bulanan.pendapatan,
             dpMasuk: bulanan.dpMasuk,
             piutang: bulanan.piutang,
-            batal: bulanan.batal
+            total: bulanan.total,
+            batal: bulanan.batal,
+            periodLabel: monthLabel
         }
     };
 });
+
+const kpiSummaryCards = computed(() => [
+    { key: 'masuk', title: 'Pesanan', sub: dashboardStats.value.dateShort, val: dashboardStats.value.masuk, icon: 'ph-download-simple', cardCls: 'bg-info-50 border-info-200', titleCls: 'text-info-700', iconBg: 'bg-info-700' },
+    { key: 'proses', title: 'Sedang Proses', sub: 'Aktif saat ini', val: dashboardStats.value.proses, icon: 'ph-spinner-gap animate-spin-slow', cardCls: 'bg-warning-50 border-warning-200', titleCls: 'text-warning-800', iconBg: 'bg-warning-800' },
+    { key: 'selesai', title: 'Selesai / Diambil', sub: 'Pesanan termuat', val: dashboardStats.value.selesai, icon: 'ph-check-circle', cardCls: 'bg-success-50 border-success-200', titleCls: 'text-success-700', iconBg: 'bg-success-700' }
+]);
+
+const getFinanceColumns = (stats) => [
+    { key: 'lunas', label: 'Lunas', desc: 'Pembayaran lunas', val: stats.pendapatan, dot: 'bg-success-600', card: 'bg-success-50 border-success-200', titleCls: 'text-success-700' },
+    { key: 'dp', label: 'DP Masuk', desc: 'Uang muka diterima', val: stats.dpMasuk, dot: 'bg-info-600', card: 'bg-info-50 border-info-200', titleCls: 'text-info-700' },
+    { key: 'piutang', label: 'Piutang', desc: 'Belum lunas / sisa DP', val: stats.piutang, dot: 'bg-warning-600', card: 'bg-warning-50 border-warning-200', titleCls: 'text-warning-800' }
+];
+
+const reportCards = computed(() => [
+    {
+        id: 'harian',
+        name: 'Harian',
+        heroTitle: 'Total Masuk Periode',
+        icon: 'ph-sun',
+        stats: laporanKg.value.harian,
+        inputType: 'date',
+        inputValue: selectedDailyDate.value,
+        inputTitle: 'Pilih tanggal harian',
+        headerBg: 'bg-brand-50 border-brand-200',
+        badgeCls: 'text-brand-700',
+        iconBg: 'bg-brand-700',
+        heroBg: 'bg-brand-700 border-brand-800',
+        heroText: 'text-brand-50',
+        metricBg: 'bg-brand-50 border-brand-200'
+    },
+    {
+        id: 'mingguan',
+        name: 'Mingguan',
+        heroTitle: 'Total Masuk Periode',
+        icon: 'ph-calendar-check',
+        stats: laporanKg.value.mingguan,
+        inputType: 'date',
+        inputValue: selectedWeekEndDate.value,
+        inputTitle: 'Pilih tanggal akhir 7 hari',
+        headerBg: 'bg-info-50 border-info-200',
+        badgeCls: 'text-info-700',
+        iconBg: 'bg-info-700',
+        heroBg: 'bg-info-700 border-info-200',
+        heroText: 'text-brand-50',
+        metricBg: 'bg-info-50 border-info-200'
+    },
+    {
+        id: 'bulanan',
+        name: 'Bulanan',
+        heroTitle: 'Total Masuk Bulan Ini',
+        icon: 'ph-chart-bar',
+        stats: laporanKg.value.bulanan,
+        inputType: 'month',
+        inputValue: selectedMonth.value,
+        inputTitle: 'Pilih Bulan untuk Analisa',
+        headerBg: 'bg-success-50 border-success-200',
+        badgeCls: 'text-success-700',
+        iconBg: 'bg-success-700',
+        heroBg: 'bg-success-700 border-success-200',
+        heroText: 'text-brand-50',
+        metricBg: 'bg-success-50 border-success-200'
+    }
+]);
+
+const onReportPeriodChange = (cardId, val) => {
+    if (!val) return;
+    if (cardId === 'harian') selectedDailyDate.value = val;
+    else if (cardId === 'mingguan') selectedWeekEndDate.value = val;
+    else if (cardId === 'bulanan') selectedMonth.value = val;
+};
 
 const recentTransactions = computed(() => {
     return sortProduksiListByWaktuDesc(store.appData.produksi || []).slice(0, 10);
@@ -298,325 +415,159 @@ const formatWaktu = (val) => {
 </script>
 
 <template>
-    <div class="p-4 sm:p-6 w-full h-full flex-1 flex flex-col overflow-y-auto min-h-0">
-        <!-- TOP KPI OVERVIEW CARDS (2 COLS ON MOBILE -> 2 ROWS TOTAL) -->
-        <div class="grid grid-cols-2 lg:grid-cols-4 gap-2.5 sm:gap-4 lg:gap-5 mb-5 sm:mb-7 shrink-0">
-            <div class="rounded-2xl p-3.5 sm:p-5 bg-surface border border-line shadow-sm flex items-center">
-                <div class="w-10 h-10 sm:w-12 sm:h-12 rounded-xl bg-brand-50 border border-brand-200 text-brand-700 flex items-center justify-center text-xl sm:text-2xl mr-3 sm:mr-4 shrink-0">
-                    <i class="ph-fill ph-download-simple"></i>
+    <div class="p-3.5 sm:p-6 w-full h-full flex-1 flex flex-col overflow-y-auto min-h-0">
+        <!-- 1. TOP OPERATIONAL KPI CARDS (3 KOLOM SIMETRIS DI SEMUA UKURAN) -->
+        <div class="grid grid-cols-3 gap-2 sm:gap-4 mb-4 sm:mb-6 shrink-0">
+            <div v-for="k in kpiSummaryCards" :key="k.key" :class="['rounded-2xl p-2.5 sm:p-4 border shadow-xs flex flex-col sm:flex-row sm:items-center gap-2 sm:gap-3.5', k.cardCls]">
+                <div :class="['w-9 h-9 sm:w-11 sm:h-11 rounded-xl text-white flex items-center justify-center text-lg sm:text-xl shrink-0', k.iconBg]">
+                    <i :class="['ph-fill', k.icon]"></i>
                 </div>
                 <div class="min-w-0">
-                    <p class="text-[0.6875rem] font-extrabold text-muted uppercase tracking-wider mb-0.5 truncate">Pesanan Hari Ini</p>
-                    <h3 class="text-xl sm:text-2xl lg:text-3xl font-black text-ink leading-tight num-tabular">{{ dashboardStats.masuk }}</h3>
-                </div>
-            </div>
-            <div class="rounded-2xl p-3.5 sm:p-5 bg-surface border border-line shadow-sm flex items-center">
-                <div class="w-10 h-10 sm:w-12 sm:h-12 rounded-xl bg-warning-50 border border-warning-200 text-warning-800 flex items-center justify-center text-xl sm:text-2xl mr-3 sm:mr-4 shrink-0">
-                    <i class="ph-fill ph-spinner-gap animate-spin-slow"></i>
-                </div>
-                <div class="min-w-0">
-                    <p class="text-[0.6875rem] font-extrabold text-muted uppercase tracking-wider mb-0.5 truncate">Sedang Proses</p>
-                    <h3 class="text-xl sm:text-2xl lg:text-3xl font-black text-ink leading-tight num-tabular">{{ dashboardStats.proses }}</h3>
-                </div>
-            </div>
-            <div class="rounded-2xl p-3.5 sm:p-5 bg-surface border border-line shadow-sm flex items-center">
-                <div class="w-10 h-10 sm:w-12 sm:h-12 rounded-xl bg-success-50 border border-success-200 text-success-700 flex items-center justify-center text-xl sm:text-2xl mr-3 sm:mr-4 shrink-0">
-                    <i class="ph-fill ph-check-circle"></i>
-                </div>
-                <div class="min-w-0">
-                    <p class="text-[0.6875rem] font-extrabold text-muted uppercase tracking-wider mb-0.5 truncate">Selesai / Diambil</p>
-                    <h3 class="text-xl sm:text-2xl lg:text-3xl font-black text-ink leading-tight num-tabular">{{ dashboardStats.selesai }}</h3>
-                </div>
-            </div>
-            <div class="rounded-2xl p-3.5 sm:p-5 bg-brand-700 border border-brand-800 shadow-sm flex items-center text-white">
-                <div class="w-10 h-10 sm:w-12 sm:h-12 rounded-xl bg-brand-800 border border-brand-600 text-white flex items-center justify-center text-xl sm:text-2xl mr-3 sm:mr-4 shrink-0">
-                    <i class="ph-fill ph-wallet"></i>
-                </div>
-                <div class="overflow-hidden min-w-0 w-full">
-                    <p class="text-[0.6875rem] font-extrabold text-brand-50 uppercase tracking-wider mb-0.5 truncate">Omzet Lunas Hari Ini</p>
-                    <h3 class="text-base sm:text-xl lg:text-2xl font-black truncate leading-tight num-tabular text-white">{{ formatRupiah(dashboardStats.pendapatan) }}</h3>
-                    <p class="text-[0.625rem] text-brand-50 font-semibold truncate">Hanya transaksi Lunas</p>
+                    <p :class="['text-[0.625rem] sm:text-[0.6875rem] font-extrabold uppercase tracking-wider truncate', k.titleCls]">{{ k.title }}</p>
+                    <h3 class="text-lg sm:text-2xl font-black text-ink leading-tight num-tabular">{{ k.val }}</h3>
+                    <p class="text-[0.5625rem] sm:text-[0.625rem] font-bold text-muted truncate num-tabular">{{ k.sub }}</p>
                 </div>
             </div>
         </div>
 
-        <!-- DP MASUK, PIUTANG & TRANSAKSI BATAL HARI INI (TERPISAH DARI OMZET LUNAS) -->
-        <div class="grid grid-cols-2 lg:grid-cols-3 gap-2.5 sm:gap-4 mb-5 sm:mb-7 shrink-0">
-            <div class="bg-surface border border-line rounded-2xl p-3 sm:px-5 sm:py-3.5 flex items-center justify-between gap-2 shadow-xs">
-                <div class="min-w-0">
-                    <p class="text-[0.6875rem] font-extrabold uppercase tracking-wider text-info-700 truncate">DP Masuk Hari Ini</p>
-                    <p class="text-sm sm:text-lg font-black text-ink truncate num-tabular">{{ formatRupiah(dashboardStats.dpMasuk) }}</p>
-                    <p class="text-[0.625rem] text-muted font-semibold truncate">Uang muka diterima (belum lunas)</p>
+        <!-- 2. HERO TOTAL NILAI ORDER + RINCIAN 3 KOLOM SIMETRIS (LUNAS, DP MASUK, PIUTANG) -->
+        <div class="mb-5 sm:mb-7 shrink-0 space-y-2.5 sm:space-y-3">
+            <!-- Hero Block Solid Brand -->
+            <div class="rounded-2xl p-4 sm:p-6 bg-brand-700 border border-brand-800 shadow-sm text-white">
+                <div class="flex flex-wrap items-center justify-between gap-2.5 mb-2">
+                    <div class="flex items-center gap-2.5 min-w-0">
+                        <div class="w-10 h-10 sm:w-11 sm:h-11 rounded-xl bg-brand-800 border border-brand-600 text-white flex items-center justify-center text-xl shrink-0">
+                            <i class="ph-fill ph-wallet"></i>
+                        </div>
+                        <div class="min-w-0">
+                            <span class="inline-block px-2 py-0.5 rounded-md bg-brand-800 border border-brand-600 text-[0.625rem] font-extrabold uppercase tracking-wider text-brand-50 num-tabular">
+                                {{ dashboardStats.periodLabel }}
+                            </span>
+                            <h2 class="text-xs sm:text-sm font-extrabold text-brand-50 uppercase tracking-wider mt-0.5">Total Nilai Order Masuk</h2>
+                        </div>
+                    </div>
+                    <div class="flex items-center gap-1.5 shrink-0">
+                        <input
+                            type="date"
+                            v-model="selectedDailyDate"
+                            class="min-h-[44px] px-2.5 py-1.5 rounded-xl bg-surface border border-brand-200 text-ink text-xs font-extrabold outline-none focus:ring-2 focus:ring-brand-200 cursor-pointer num-tabular"
+                            title="Pilih tanggal untuk ringkasan harian & hero"
+                        />
+                    </div>
                 </div>
-                <div class="w-9 h-9 sm:w-10 sm:h-10 rounded-xl bg-info-50 border border-info-200 text-info-700 flex items-center justify-center shrink-0">
-                    <i class="ph-bold ph-money text-lg"></i>
+                <div class="text-2xl sm:text-4xl font-black text-white tracking-tight leading-tight num-tabular">
+                    {{ formatRupiah(dashboardStats.total) }}
+                </div>
+                <p class="text-[0.6875rem] sm:text-xs font-semibold text-brand-50 mt-1">
+                    Total = total keseluruhan yang masuk pada periode ini (Lunas + DP Masuk + Piutang, non-Batal)
+                </p>
+            </div>
+
+            <!-- 3 Kartu Rincian Simetris (Lunas, DP Masuk, Piutang) -->
+            <div class="grid grid-cols-3 gap-2 sm:gap-4">
+                <div v-for="col in getFinanceColumns(dashboardStats)" :key="col.key" :class="['border rounded-2xl p-2.5 sm:p-4 shadow-xs flex flex-col justify-between min-w-0', col.card]">
+                    <div class="flex items-center gap-1.5 mb-1">
+                        <span :class="['w-2.5 h-2.5 rounded-full shrink-0', col.dot]"></span>
+                        <p :class="['text-[0.625rem] sm:text-xs font-extrabold uppercase tracking-wider truncate', col.titleCls]">{{ col.label }}</p>
+                    </div>
+                    <p class="text-xs sm:text-lg font-black text-ink truncate num-tabular">{{ formatRupiah(col.val) }}</p>
+                    <p class="text-[0.5625rem] sm:text-[0.625rem] font-semibold text-muted truncate mt-0.5">{{ col.desc }}</p>
                 </div>
             </div>
-            <div class="bg-surface border border-line rounded-2xl p-3 sm:px-5 sm:py-3.5 flex items-center justify-between gap-2 shadow-xs">
-                <div class="min-w-0">
-                    <p class="text-[0.6875rem] font-extrabold uppercase tracking-wider text-warning-800 truncate">Piutang Hari Ini</p>
-                    <p class="text-sm sm:text-lg font-black text-ink truncate num-tabular">{{ formatRupiah(dashboardStats.piutang) }}</p>
-                    <p class="text-[0.625rem] text-muted font-semibold truncate">Belum Lunas & sisa tagihan DP</p>
-                </div>
-                <div class="w-9 h-9 sm:w-10 sm:h-10 rounded-xl bg-warning-50 border border-warning-200 text-warning-800 flex items-center justify-center shrink-0">
-                    <i class="ph-bold ph-hand-coins text-lg"></i>
-                </div>
-            </div>
-            <div class="col-span-2 lg:col-span-1 bg-surface border border-line rounded-2xl p-3 sm:px-5 sm:py-3.5 flex items-center justify-between gap-2 shadow-xs">
-                <div class="min-w-0">
-                    <p class="text-[0.6875rem] font-extrabold uppercase tracking-wider text-danger-700 truncate">Dibatalkan (Hari Ini / Total)</p>
-                    <p class="text-sm sm:text-lg font-black text-ink truncate num-tabular">{{ dashboardStats.batal }} / {{ dashboardStats.batalTotal }} Pesanan</p>
-                    <p class="text-[0.625rem] text-muted font-semibold truncate">Dikecualikan dari omzet & piutang</p>
-                </div>
-                <div class="w-9 h-9 sm:w-10 sm:h-10 rounded-xl bg-danger-50 border border-danger-200 text-danger-700 flex items-center justify-center shrink-0">
-                    <i class="ph-bold ph-prohibit text-lg"></i>
-                </div>
+
+            <!-- Catatan kecil Dibatalkan (bukan kartu utama) -->
+            <div class="px-3 py-1.5 rounded-xl bg-danger-50 border border-danger-200 text-danger-700 text-[0.6875rem] sm:text-xs font-semibold flex flex-wrap items-center justify-between gap-2 num-tabular">
+                <span class="flex items-center gap-1.5">
+                    <i class="ph-bold ph-prohibit text-sm shrink-0"></i>
+                    Dibatalkan ({{ dashboardStats.dateShort }}): <strong class="font-black">{{ dashboardStats.batal }} pesanan</strong>
+                </span>
+                <span class="text-muted font-medium">Total batal: {{ dashboardStats.batalTotal }} • Dikecualikan dari Total & rincian</span>
             </div>
         </div>
 
         <!-- INDIKATOR KELENGKAPAN PERIODE / ANTREAN -->
-        <div v-if="store.isLoadingPeriodCoverage || store.pendingSyncCount > 0 || store.periodCoverageNotice" class="mb-5 px-4 py-2.5 rounded-2xl bg-surface-muted border border-line text-ink-body flex flex-wrap items-center justify-between gap-2 text-xs font-bold shrink-0">
+        <div v-if="store.isLoadingPeriodCoverage || store.pendingSyncCount > 0 || store.periodCoverageNotice" class="mb-5 px-4 py-2.5 rounded-2xl bg-warning-50 border border-warning-200 text-warning-800 flex flex-wrap items-center justify-between gap-2 text-xs font-bold shrink-0">
             <div class="flex items-center gap-2 min-w-0">
                 <i v-if="store.isLoadingPeriodCoverage" class="ph-bold ph-spinner animate-spin text-brand-700 text-base shrink-0"></i>
-                <i v-else class="ph-bold ph-info text-info-700 text-base shrink-0"></i>
+                <i v-else class="ph-bold ph-info text-warning-800 text-base shrink-0"></i>
                 <span class="truncate num-tabular">
                     <template v-if="store.isLoadingPeriodCoverage">Melengkapi seluruh transaksi pada periode terpilih...</template>
                     <template v-else-if="store.pendingSyncCount > 0">{{ store.pendingSyncCount }} transaksi lokal menunggu sinkronisasi ke server</template>
                     <template v-else>{{ store.periodCoverageNotice }}</template>
                 </span>
             </div>
-            <button v-if="store.pendingSyncCount > 0 && !store.isLoadingPeriodCoverage" @click="store.flushSyncQueue(true)" :disabled="store.isFlushingSyncQueue" class="min-h-[44px] px-3.5 py-2 rounded-xl bg-warning-700 hover:bg-warning-800 text-white font-bold text-xs shrink-0 active:scale-[0.98] transition-[background-color,transform] duration-150 disabled:opacity-60">
+            <button v-if="store.pendingSyncCount > 0 && !store.isLoadingPeriodCoverage" @click="store.flushSyncQueue(true)" :disabled="store.isFlushingSyncQueue" class="min-h-[44px] px-3.5 py-2 rounded-xl bg-warning-800 hover:bg-warning-700 text-white font-bold text-xs shrink-0 active:scale-[0.98] transition-[background-color,transform] duration-150 disabled:opacity-60">
                 {{ store.isFlushingSyncQueue ? 'Menyinkronkan...' : 'Sinkronkan sekarang' }}
             </button>
         </div>
 
-        <!-- NEW SECTION: LAPORAN LAUNDRY MASUK (KG) & PENDAPATAN -->
+        <!-- 3. LAPORAN LAUNDRY MASUK (KG) & PENDAPATAN (HARIAN / MINGGUAN / BULANAN DENGAN PILIHAN WAKTU) -->
         <div class="mb-5 sm:mb-7 shrink-0">
             <div class="flex flex-col sm:flex-row justify-between sm:items-end gap-1.5 sm:gap-2 mb-3 sm:mb-4">
                 <div>
                     <h2 class="text-base sm:text-xl font-black text-ink flex items-center gap-2 sm:gap-2.5">
-                        <span class="w-1.5 sm:w-2 h-5 sm:h-6 bg-brand-600 rounded-full inline-block"></span>
+                        <span class="w-2 h-6 bg-brand-600 rounded-full inline-block"></span>
                         Laporan Beban Masuk (KG) & Omzet Pendapatan
                     </h2>
-                    <p class="text-[0.6875rem] sm:text-xs font-semibold text-muted mt-0.5 sm:mt-1 ml-3.5 sm:ml-4.5">Pantau performa beban cucian dan total pendapatan secara real-time untuk Harian, Mingguan, dan Bulanan</p>
+                    <p class="text-[0.6875rem] sm:text-xs font-semibold text-muted mt-0.5 sm:mt-1 ml-4">Atur tanggal Harian, tanggal akhir 7 Hari, atau Bulan — Total mencakup seluruh nilai order non-Batal</p>
                 </div>
             </div>
 
-            <div class="grid grid-cols-1 md:grid-cols-3 gap-3.5 sm:gap-5">
-                <!-- CARD 1: HARIAN -->
-                <div class="ui-card p-4 sm:p-5 hover:border-brand-300 transition-[border-color] duration-150 flex flex-col justify-between">
+            <div class="grid grid-cols-1 md:grid-cols-3 gap-4 sm:gap-5">
+                <div v-for="card in reportCards" :key="card.id" class="ui-card overflow-hidden flex flex-col justify-between">
                     <div>
-                        <!-- Header -->
-                        <div class="flex items-center justify-between mb-3.5 sm:mb-4 gap-2">
-                            <div class="flex items-center gap-2.5 sm:gap-3">
-                                <div class="w-10 h-10 sm:w-11 sm:h-11 rounded-xl bg-brand-50 border border-brand-200 text-brand-700 flex items-center justify-center text-xl">
-                                    <i class="ph-bold ph-sun"></i>
+                        <div :class="['p-4 pb-3 border-b flex items-center justify-between gap-2', card.headerBg]">
+                            <div class="flex items-center gap-2.5 min-w-0">
+                                <div :class="['w-10 h-10 rounded-xl text-white flex items-center justify-center text-xl shrink-0', card.iconBg]">
+                                    <i :class="['ph-bold', card.icon]"></i>
                                 </div>
-                                <div>
-                                    <span class="badge-chip badge-success text-[0.625rem] mb-0.5">Harian</span>
-                                    <h4 class="text-xs sm:text-sm font-extrabold text-ink">Hari Ini</h4>
+                                <div class="min-w-0">
+                                    <span :class="['text-[0.625rem] font-black uppercase tracking-wider block', card.badgeCls]">{{ card.name }}</span>
+                                    <h4 class="text-xs sm:text-sm font-extrabold text-ink truncate num-tabular">{{ card.stats.periodLabel }}</h4>
                                 </div>
                             </div>
-                            <span class="text-[0.6875rem] font-bold text-muted bg-surface-subtle px-2.5 py-1 rounded-lg border border-line num-tabular">{{ new Date().toLocaleDateString('id-ID', { day: '2-digit', month: 'short', year: 'numeric' }) }}</span>
+                            <input
+                                :type="card.inputType"
+                                :value="card.inputValue"
+                                @input="onReportPeriodChange(card.id, $event.target.value)"
+                                class="min-h-[44px] w-36 bg-surface text-ink text-xs font-extrabold px-2 py-1.5 rounded-xl border border-line focus:border-brand-500 outline-none cursor-pointer num-tabular shrink-0"
+                                :title="card.inputTitle"
+                            />
                         </div>
 
-                        <!-- Dual Hero Metrics -->
-                        <div class="space-y-2.5 sm:space-y-3 my-2">
-                            <!-- Metric 1: Beban Laundry -->
-                            <div class="report-metric">
+                        <div class="p-4 space-y-2.5">
+                            <div :class="['report-metric', card.metricBg]">
                                 <div>
-                                    <p class="text-[0.6875rem] font-extrabold uppercase tracking-wider text-muted mb-1 flex items-center gap-1.5">
-                                        <i class="ph-bold ph-scales text-sm text-brand-600"></i> Beban Laundry Masuk
-                                    </p>
-                                    <div class="flex items-baseline gap-2">
-                                        <span class="text-2xl sm:text-3xl font-black text-ink tracking-tight leading-none num-tabular">{{ laporanKg.harian.kg }}</span>
-                                        <span class="text-xs font-black text-brand-700 uppercase bg-brand-50 px-2 py-0.5 rounded-md border border-brand-200">KG</span>
+                                    <p :class="['text-[0.6875rem] font-extrabold uppercase tracking-wider mb-0.5', card.badgeCls]">Beban Masuk • {{ card.stats.trx }} Order</p>
+                                    <div class="flex items-baseline gap-1.5">
+                                        <span class="text-2xl font-black text-ink tracking-tight leading-none num-tabular">{{ card.stats.kg }}</span>
+                                        <span :class="['text-xs font-black uppercase bg-surface px-1.5 py-0.5 rounded border border-line', card.badgeCls]">KG</span>
                                     </div>
                                 </div>
-                                <div class="w-10 h-10 rounded-xl bg-surface text-brand-600 shadow-xs flex items-center justify-center text-xl border border-line shrink-0">
-                                    <i class="ph-fill ph-barbell"></i>
+                                <div :class="['w-10 h-10 rounded-xl bg-surface border border-line flex items-center justify-center text-xl shrink-0', card.badgeCls]">
+                                    <i class="ph-fill ph-scales"></i>
                                 </div>
                             </div>
 
-                            <!-- Metric 2: Total Pendapatan -->
-                            <div class="report-hero">
-                                <div class="overflow-hidden w-full mr-3">
-                                    <p class="text-[0.6875rem] font-extrabold uppercase tracking-wider text-brand-50 mb-1 flex items-center gap-1.5">
-                                        <i class="ph-bold ph-wallet text-sm text-white"></i> Omzet Lunas (Hanya Lunas)
-                                    </p>
-                                    <div class="text-lg sm:text-2xl font-black truncate text-white tracking-tight leading-tight num-tabular">
-                                        {{ formatRupiah(laporanKg.harian.pendapatan) }}
-                                    </div>
+                            <div :class="['rounded-xl p-3.5 sm:p-4 border text-white', card.heroBg]">
+                                <p :class="['text-[0.6875rem] font-extrabold uppercase tracking-wider', card.heroText]">{{ card.heroTitle }}</p>
+                                <div class="text-xl sm:text-2xl font-black text-white truncate tracking-tight leading-tight num-tabular">
+                                    {{ formatRupiah(card.stats.total) }}
                                 </div>
-                                <div class="w-10 h-10 rounded-xl bg-brand-800 text-white shrink-0 flex items-center justify-center text-xl border border-brand-600">
-                                    <i class="ph-fill ph-coins"></i>
-                                </div>
-                            </div>
-                        </div>
-                    </div>
-
-                    <!-- Footer Details -->
-                    <div class="mt-3 pt-3 border-t border-line flex flex-wrap items-center justify-between gap-2 text-xs font-bold text-muted">
-                        <span class="flex items-center gap-1.5 bg-surface-subtle px-2.5 py-1 rounded-lg border border-line text-ink-body num-tabular">
-                            <i class="ph-fill ph-receipt text-brand-600 text-sm"></i>
-                            Volume: <strong class="text-ink font-black">{{ laporanKg.harian.trx }} Pesanan</strong>
-                        </span>
-                        <span v-if="laporanKg.harian.dpMasuk > 0" class="badge-chip badge-info num-tabular">
-                            DP Masuk: {{ formatRupiah(laporanKg.harian.dpMasuk) }}
-                        </span>
-                        <span class="badge-chip badge-warning num-tabular">
-                            Piutang: {{ formatRupiah(laporanKg.harian.piutang) }}
-                        </span>
-                        <span v-if="laporanKg.harian.batal > 0" class="badge-chip badge-danger num-tabular">
-                            Batal: {{ laporanKg.harian.batal }}
-                        </span>
-                    </div>
-                </div>
-
-                <!-- CARD 2: MINGGUAN -->
-                <div class="ui-card p-4 sm:p-5 hover:border-brand-300 transition-[border-color] duration-150 flex flex-col justify-between">
-                    <div>
-                        <!-- Header -->
-                        <div class="flex items-center justify-between mb-3.5 sm:mb-4 gap-2">
-                            <div class="flex items-center gap-2.5 sm:gap-3">
-                                <div class="w-10 h-10 sm:w-11 sm:h-11 rounded-xl bg-info-50 border border-info-200 text-info-700 flex items-center justify-center text-xl">
-                                    <i class="ph-bold ph-calendar-check"></i>
-                                </div>
-                                <div>
-                                    <span class="badge-chip badge-info text-[0.625rem] mb-0.5">Mingguan</span>
-                                    <h4 class="text-xs sm:text-sm font-extrabold text-ink">7 Hari Terakhir</h4>
-                                </div>
-                            </div>
-                            <span class="text-[0.6875rem] font-bold text-info-700 bg-info-50 px-2.5 py-1 rounded-lg border border-info-200 num-tabular">{{ laporanKg.mingguan.startDateStr }} - {{ laporanKg.mingguan.endDateStr }}</span>
-                        </div>
-
-                        <!-- Dual Hero Metrics -->
-                        <div class="space-y-2.5 sm:space-y-3 my-2">
-                            <!-- Metric 1: Beban Laundry -->
-                            <div class="report-metric">
-                                <div>
-                                    <p class="text-[0.6875rem] font-extrabold uppercase tracking-wider text-muted mb-1 flex items-center gap-1.5">
-                                        <i class="ph-bold ph-scales text-sm text-brand-600"></i> Beban Laundry Masuk
-                                    </p>
-                                    <div class="flex items-baseline gap-2">
-                                        <span class="text-2xl sm:text-3xl font-black text-ink tracking-tight leading-none num-tabular">{{ laporanKg.mingguan.kg }}</span>
-                                        <span class="text-xs font-black text-brand-700 uppercase bg-brand-50 px-2 py-0.5 rounded-md border border-brand-200">KG</span>
-                                    </div>
-                                </div>
-                                <div class="w-10 h-10 rounded-xl bg-surface text-brand-600 shadow-xs flex items-center justify-center text-xl border border-line shrink-0">
-                                    <i class="ph-fill ph-barbell"></i>
-                                </div>
+                                <p :class="['text-[0.625rem] font-semibold mt-0.5', card.heroText]">Total keseluruhan yang masuk (Lunas + DP + Piutang)</p>
                             </div>
 
-                            <!-- Metric 2: Total Pendapatan -->
-                            <div class="report-hero">
-                                <div class="overflow-hidden w-full mr-3">
-                                    <p class="text-[0.6875rem] font-extrabold uppercase tracking-wider text-brand-50 mb-1 flex items-center gap-1.5">
-                                        <i class="ph-bold ph-wallet text-sm text-white"></i> Omzet Lunas (Hanya Lunas)
-                                    </p>
-                                    <div class="text-lg sm:text-2xl font-black truncate text-white tracking-tight leading-tight num-tabular">
-                                        {{ formatRupiah(laporanKg.mingguan.pendapatan) }}
-                                    </div>
-                                </div>
-                                <div class="w-10 h-10 rounded-xl bg-brand-800 text-white shrink-0 flex items-center justify-center text-xl border border-brand-600">
-                                    <i class="ph-fill ph-coins"></i>
+                            <div class="grid grid-cols-3 gap-1.5">
+                                <div v-for="col in getFinanceColumns(card.stats)" :key="card.id + col.key" :class="['border rounded-xl p-2 min-w-0', col.card]">
+                                    <p :class="['text-[0.625rem] font-extrabold uppercase truncate', col.titleCls]">{{ col.label }}</p>
+                                    <p class="text-[0.6875rem] sm:text-xs font-black text-ink truncate num-tabular mt-0.5">{{ formatRupiah(col.val) }}</p>
                                 </div>
                             </div>
                         </div>
                     </div>
 
-                    <!-- Footer Details -->
-                    <div class="mt-3 pt-3 border-t border-line flex flex-wrap items-center justify-between gap-2 text-xs font-bold text-muted">
-                        <span class="flex items-center gap-1.5 bg-surface-subtle px-2.5 py-1 rounded-lg border border-line text-ink-body num-tabular">
-                            <i class="ph-fill ph-receipt text-brand-600 text-sm"></i>
-                            Volume: <strong class="text-ink font-black">{{ laporanKg.mingguan.trx }} Pesanan</strong>
-                        </span>
-                        <span v-if="laporanKg.mingguan.dpMasuk > 0" class="badge-chip badge-info num-tabular">
-                            DP Masuk: {{ formatRupiah(laporanKg.mingguan.dpMasuk) }}
-                        </span>
-                        <span class="badge-chip badge-warning num-tabular">
-                            Piutang: {{ formatRupiah(laporanKg.mingguan.piutang) }}
-                        </span>
-                        <span v-if="laporanKg.mingguan.batal > 0" class="badge-chip badge-danger num-tabular">
-                            Batal: {{ laporanKg.mingguan.batal }}
-                        </span>
-                    </div>
-                </div>
-
-                <!-- CARD 3: BULANAN DENGAN FILTER -->
-                <div class="ui-card p-4 sm:p-5 hover:border-brand-300 transition-[border-color] duration-150 flex flex-col justify-between">
-                    <div>
-                        <!-- Header & Month Filter -->
-                        <div class="flex items-center justify-between gap-2 mb-3.5 sm:mb-4">
-                            <div class="flex items-center gap-2.5 sm:gap-3 shrink-0">
-                                <div class="w-10 h-10 sm:w-11 sm:h-11 rounded-xl bg-brand-50 border border-brand-200 text-brand-700 flex items-center justify-center text-xl">
-                                    <i class="ph-bold ph-chart-bar"></i>
-                                </div>
-                                <div>
-                                    <span class="badge-chip badge-brand text-[0.625rem] mb-0.5">Bulanan</span>
-                                    <h4 class="text-xs sm:text-sm font-extrabold text-ink">Filter Bulan</h4>
-                                </div>
-                            </div>
-                            <div class="relative flex items-center z-10">
-                                <input 
-                                    type="month" 
-                                    v-model="selectedMonth" 
-                                    class="min-h-[44px] bg-surface-subtle hover:bg-surface focus:bg-surface text-ink text-xs font-extrabold px-2.5 py-1.5 rounded-xl border border-line focus:border-brand-500 focus:ring-2 focus:ring-brand-100 transition-[background-color,border-color,box-shadow] duration-150 outline-none cursor-pointer num-tabular"
-                                    title="Pilih Bulan untuk Analisa"
-                                />
-                            </div>
-                        </div>
-
-                        <!-- Dual Hero Metrics -->
-                        <div class="space-y-2.5 sm:space-y-3 my-2">
-                            <!-- Metric 1: Beban Laundry -->
-                            <div class="report-metric">
-                                <div>
-                                    <p class="text-[0.6875rem] font-extrabold uppercase tracking-wider text-muted mb-1 flex items-center gap-1.5">
-                                        <i class="ph-bold ph-scales text-sm text-brand-600"></i> Beban Laundry Masuk
-                                    </p>
-                                    <div class="flex items-baseline gap-2">
-                                        <span class="text-2xl sm:text-3xl font-black text-ink tracking-tight leading-none num-tabular">{{ laporanKg.bulanan.kg }}</span>
-                                        <span class="text-xs font-black text-brand-700 uppercase bg-brand-50 px-2 py-0.5 rounded-md border border-brand-200">KG</span>
-                                    </div>
-                                </div>
-                                <div class="w-10 h-10 rounded-xl bg-surface text-brand-600 shadow-xs flex items-center justify-center text-xl border border-line shrink-0">
-                                    <i class="ph-fill ph-barbell"></i>
-                                </div>
-                            </div>
-
-                            <!-- Metric 2: Total Pendapatan -->
-                            <div class="report-hero">
-                                <div class="overflow-hidden w-full mr-3">
-                                    <p class="text-[0.6875rem] font-extrabold uppercase tracking-wider text-brand-50 mb-1 flex items-center gap-1.5">
-                                        <i class="ph-bold ph-wallet text-sm text-white"></i> Omzet Lunas (Hanya Lunas)
-                                    </p>
-                                    <div class="text-lg sm:text-2xl font-black truncate text-white tracking-tight leading-tight num-tabular">
-                                        {{ formatRupiah(laporanKg.bulanan.pendapatan) }}
-                                    </div>
-                                </div>
-                                <div class="w-10 h-10 rounded-xl bg-brand-800 text-white shrink-0 flex items-center justify-center text-xl border border-brand-600">
-                                    <i class="ph-fill ph-coins"></i>
-                                </div>
-                            </div>
-                        </div>
-                    </div>
-
-                    <!-- Footer Details -->
-                    <div class="mt-3 pt-3 border-t border-line flex flex-wrap items-center justify-between gap-2 text-xs font-bold text-muted">
-                        <span class="flex items-center gap-1.5 bg-surface-subtle px-2.5 py-1 rounded-lg border border-line text-ink-body num-tabular">
-                            <i class="ph-fill ph-receipt text-brand-600 text-sm"></i>
-                            Volume: <strong class="text-ink font-black">{{ laporanKg.bulanan.trx }} Pesanan</strong>
-                        </span>
-                        <span v-if="laporanKg.bulanan.dpMasuk > 0" class="badge-chip badge-info num-tabular">
-                            DP Masuk: {{ formatRupiah(laporanKg.bulanan.dpMasuk) }}
-                        </span>
-                        <span class="badge-chip badge-warning num-tabular">
-                            Piutang: {{ formatRupiah(laporanKg.bulanan.piutang) }}
-                        </span>
-                        <span v-if="laporanKg.bulanan.batal > 0" class="badge-chip badge-danger num-tabular">
-                            Batal: {{ laporanKg.bulanan.batal }}
-                        </span>
+                    <div v-if="card.stats.batal > 0" class="px-4 py-2 bg-danger-50 border-t border-danger-200 text-[0.6875rem] font-bold text-danger-700 num-tabular">
+                        Batal: {{ card.stats.batal }} pesanan (dikecualikan)
                     </div>
                 </div>
             </div>
@@ -624,9 +575,9 @@ const formatWaktu = (val) => {
 
         <!-- RECENT TRANSACTIONS TABLE WITH KG EXPIRED VALUE -->
         <div class="bg-surface rounded-2xl shadow-sm border border-line flex flex-col flex-1 overflow-hidden min-h-[350px] shrink-0">
-            <div class="p-4 sm:p-5 border-b border-line flex justify-between items-center bg-surface-subtle z-10 shrink-0">
+            <div class="p-4 sm:p-5 border-b border-brand-200 flex justify-between items-center bg-brand-50 z-10 shrink-0">
                 <div class="flex items-center gap-3">
-                    <div class="w-10 h-10 rounded-xl bg-surface text-brand-700 flex items-center justify-center text-lg font-bold border border-line">
+                    <div class="w-10 h-10 rounded-xl bg-brand-700 text-white flex items-center justify-center text-lg font-bold">
                         <i class="ph-bold ph-list-numbers"></i>
                     </div>
                     <div>

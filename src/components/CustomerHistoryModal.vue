@@ -287,12 +287,12 @@ const resolveLayananName = (nama) => {
             <div class="modal-panel relative bg-surface w-full max-w-2xl max-h-[95vh] sm:h-[85vh] rounded-2xl shadow-md flex flex-col overflow-hidden border border-line">
                 
                 <!-- Header -->
-                <div class="px-5 py-4 sm:px-6 sm:py-4 border-b border-line flex justify-between items-center bg-surface z-20 shrink-0">
-                    <h3 class="text-lg font-black text-ink tracking-tight flex items-center truncate">
-                        <i class="ph-bold ph-clock-counter-clockwise mr-2 text-brand-700"></i> 
-                        History: <span class="ml-2 text-brand-700 truncate max-w-[150px] sm:max-w-xs">{{ customerName }}</span>
+                <div class="px-5 py-4 sm:px-6 sm:py-4 border-b border-brand-200 flex justify-between items-center bg-brand-50 z-20 shrink-0">
+                    <h3 class="text-lg font-black text-ink tracking-tight flex items-center truncate gap-2.5">
+                        <span class="w-9 h-9 rounded-xl bg-brand-700 text-white flex items-center justify-center text-base shrink-0"><i class="ph-bold ph-clock-counter-clockwise"></i></span>
+                        <span class="truncate">History: <span class="text-brand-700">{{ customerName }}</span></span>
                     </h3>
-                    <button type="button" @click="closeModal" class="w-11 h-11 bg-surface-muted text-muted rounded-full flex items-center justify-center hover:bg-danger-50 hover:text-danger-700 active:scale-[0.98] transition-[background-color,color,transform] duration-150 shrink-0">
+                    <button type="button" @click="closeModal" class="w-11 h-11 bg-surface border border-line text-muted rounded-full flex items-center justify-center hover:bg-danger-50 hover:text-danger-700 active:scale-[0.98] transition-[background-color,color,transform] duration-150 shrink-0">
                         <i class="ph-bold ph-x text-lg"></i>
                     </button>
                 </div>

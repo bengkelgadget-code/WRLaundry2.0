@@ -275,25 +275,25 @@ const startScan = async () => {
 <template>
     <div class="flex-1 flex flex-col h-full w-full overflow-hidden relative bg-surface-subtle">
         <!-- Header POS -->
-        <div class="px-4 py-3 bg-surface border-b border-line flex justify-center items-center z-20 shrink-0 shadow-xs w-full">
+        <div class="px-4 py-3 bg-brand-700 border-b border-brand-800 text-white flex justify-center items-center z-20 shrink-0 shadow-xs w-full">
             <div class="w-full max-w-3xl flex items-center justify-between gap-2">
                 <div class="flex items-center gap-2.5 min-w-0">
-                    <div class="w-9 h-9 bg-ink rounded-xl flex items-center justify-center overflow-hidden shrink-0"><i class="ph-bold ph-washing-machine text-white text-lg"></i></div>
-                    <h1 class="font-black text-ink tracking-tight text-lg truncate">Waroenk Laundry POS</h1>
+                    <div class="w-9 h-9 bg-brand-800 border border-brand-600 rounded-xl flex items-center justify-center overflow-hidden shrink-0"><i class="ph-bold ph-washing-machine text-white text-lg"></i></div>
+                    <h1 class="font-black text-white tracking-tight text-lg truncate">Waroenk Laundry POS</h1>
                 </div>
                 <div class="flex items-center gap-2 shrink-0">
-                    <button v-if="String(store.currentUser?.Role || '').toUpperCase() === 'ADMIN'" @click="goAdmin" class="ui-btn-icon bg-surface-muted text-ink-body hover:bg-line"><i class="ph-bold ph-squares-four text-lg"></i></button>
-                    <button @click="router.push('/admin/pengaturan')" title="Pengaturan Aplikasi" class="relative ui-btn-icon bg-surface-muted text-ink-body hover:bg-line">
+                    <button v-if="String(store.currentUser?.Role || '').toUpperCase() === 'ADMIN'" @click="goAdmin" class="ui-btn-icon bg-brand-800 border border-brand-600 text-white hover:bg-brand-800"><i class="ph-bold ph-squares-four text-lg"></i></button>
+                    <button @click="router.push('/admin/pengaturan')" title="Pengaturan Aplikasi" class="relative ui-btn-icon bg-brand-800 border border-brand-600 text-white hover:bg-brand-800">
                         <i class="ph-bold ph-gear text-lg"></i>
-                        <div v-if="store.connectedPrinter" class="absolute -top-1 -right-1 w-3.5 h-3.5 bg-success-500 border-2 border-surface rounded-full"></div>
+                        <div v-if="store.connectedPrinter" class="absolute -top-1 -right-1 w-3.5 h-3.5 bg-success-500 border-2 border-brand-700 rounded-full"></div>
                     </button>
-                    <button @click="logout" title="Logout" class="ui-btn-icon bg-danger-50 border border-danger-200 text-danger-700 hover:bg-danger-100"><i class="ph-bold ph-power text-lg"></i></button>
+                    <button @click="logout" title="Logout" class="ui-btn-icon bg-danger-700 border border-danger-700 text-white hover:bg-danger-700"><i class="ph-bold ph-power text-lg"></i></button>
                 </div>
             </div>
         </div>
 
         <!-- Static Filters (Tabs & Search) -->
-        <div class="w-full bg-surface-subtle flex flex-col items-center pt-3.5 px-4 shrink-0 z-10 border-b border-line pb-3">
+        <div class="w-full bg-brand-50 flex flex-col items-center pt-3.5 px-4 shrink-0 z-10 border-b border-brand-200 pb-3">
             <div class="w-full max-w-3xl">
                 <!-- Banner Antrean Sinkronisasi Offline -->
                 <div v-if="store.pendingSyncCount > 0 || store.lastSyncQueueError" class="mb-3 px-3.5 py-2.5 rounded-2xl bg-warning-50 border border-warning-200 text-warning-800 flex flex-wrap items-center justify-between gap-2 text-xs font-bold shadow-xs">
@@ -304,17 +304,17 @@ const startScan = async () => {
                             <template v-else>{{ store.lastSyncQueueError }}</template>
                         </span>
                     </div>
-                    <button v-if="store.pendingSyncCount > 0" @click="store.flushSyncQueue(true)" :disabled="store.isFlushingSyncQueue" class="min-h-[44px] px-3.5 py-2 rounded-xl bg-warning-700 hover:bg-warning-800 text-white font-bold text-xs shrink-0 active:scale-[0.98] transition-[background-color,transform] duration-150 disabled:opacity-60">
+                    <button v-if="store.pendingSyncCount > 0" @click="store.flushSyncQueue(true)" :disabled="store.isFlushingSyncQueue" class="min-h-[44px] px-3.5 py-2 rounded-xl bg-warning-800 hover:bg-warning-700 text-white font-bold text-xs shrink-0 active:scale-[0.98] transition-[background-color,transform] duration-150 disabled:opacity-60">
                         {{ store.isFlushingSyncQueue ? 'Menyinkronkan...' : 'Sinkronkan sekarang' }}
                     </button>
                 </div>
 
                 <!-- Tabs Filter Pengerjaan -->
-                <div class="flex w-full bg-surface rounded-2xl shadow-xs border border-line overflow-hidden mb-3 p-1.5 gap-2 shrink-0">
-                    <button @click="filterStatus = 'Proses'; currentPage = 1" :class="filterStatus === 'Proses' ? 'bg-warning-100 text-warning-800' : 'text-muted hover:bg-surface-muted'" class="flex-1 min-h-[44px] py-2 rounded-xl text-[0.6875rem] font-black uppercase tracking-wider transition-[background-color,color,transform] duration-150 active:scale-[0.98]">Proses</button>
-                    <button @click="filterStatus = 'Selesai'; currentPage = 1" :class="filterStatus === 'Selesai' ? 'bg-success-100 text-success-700' : 'text-muted hover:bg-surface-muted'" class="flex-1 min-h-[44px] py-2 rounded-xl text-[0.6875rem] font-black uppercase tracking-wider transition-[background-color,color,transform] duration-150 active:scale-[0.98]">Selesai</button>
-                    <button @click="filterStatus = 'Diambil'; currentPage = 1" :class="filterStatus === 'Diambil' ? 'bg-info-100 text-info-700' : 'text-muted hover:bg-surface-muted'" class="flex-1 min-h-[44px] py-2 rounded-xl text-[0.6875rem] font-black uppercase tracking-wider transition-[background-color,color,transform] duration-150 active:scale-[0.98]">Diambil</button>
-                    <button @click="filterStatus = 'Batal'; currentPage = 1" :class="filterStatus === 'Batal' ? 'bg-danger-100 text-danger-700' : 'text-muted hover:bg-surface-muted'" class="flex-1 min-h-[44px] py-2 rounded-xl text-[0.6875rem] font-black uppercase tracking-wider transition-[background-color,color,transform] duration-150 active:scale-[0.98]">Batal</button>
+                <div class="flex w-full bg-surface rounded-2xl shadow-xs border border-brand-200 overflow-hidden mb-3 p-1.5 gap-2 shrink-0">
+                    <button @click="filterStatus = 'Proses'; currentPage = 1" :class="filterStatus === 'Proses' ? 'bg-warning-800 text-white shadow-xs' : 'text-muted hover:bg-surface-muted'" class="flex-1 min-h-[44px] py-2 rounded-xl text-[0.6875rem] font-black uppercase tracking-wider transition-[background-color,color,transform] duration-150 active:scale-[0.98]">Proses</button>
+                    <button @click="filterStatus = 'Selesai'; currentPage = 1" :class="filterStatus === 'Selesai' ? 'bg-success-700 text-white shadow-xs' : 'text-muted hover:bg-surface-muted'" class="flex-1 min-h-[44px] py-2 rounded-xl text-[0.6875rem] font-black uppercase tracking-wider transition-[background-color,color,transform] duration-150 active:scale-[0.98]">Selesai</button>
+                    <button @click="filterStatus = 'Diambil'; currentPage = 1" :class="filterStatus === 'Diambil' ? 'bg-info-700 text-white shadow-xs' : 'text-muted hover:bg-surface-muted'" class="flex-1 min-h-[44px] py-2 rounded-xl text-[0.6875rem] font-black uppercase tracking-wider transition-[background-color,color,transform] duration-150 active:scale-[0.98]">Diambil</button>
+                    <button @click="filterStatus = 'Batal'; currentPage = 1" :class="filterStatus === 'Batal' ? 'bg-danger-700 text-white shadow-xs' : 'text-muted hover:bg-surface-muted'" class="flex-1 min-h-[44px] py-2 rounded-xl text-[0.6875rem] font-black uppercase tracking-wider transition-[background-color,color,transform] duration-150 active:scale-[0.98]">Batal</button>
                 </div>
                 
                 <div class="flex gap-2 w-full items-center">
@@ -350,14 +350,17 @@ const startScan = async () => {
             <div class="w-full max-w-3xl px-4 pt-3 pb-24 shrink-0 flex-1">
                 
                 <div class="w-full">
-                    <div v-for="(tx, index) in transactions" :key="tx.ID" @click="openDetailModal(tx)" class="bg-surface px-4 py-3.5 border border-line rounded-2xl hover:border-brand-300 active:bg-surface-muted active:scale-[0.99] transition-[background-color,border-color,transform] duration-150 cursor-pointer relative shadow-xs mb-3">
+                    <div v-for="(tx, index) in transactions" :key="tx.ID" @click="openDetailModal(tx)"
+                         class="bg-surface px-4 py-3.5 border border-line rounded-2xl hover:border-brand-300 active:bg-surface-muted active:scale-[0.99] transition-[background-color,border-color,transform] duration-150 cursor-pointer relative shadow-xs mb-3 flex items-stretch gap-3">
+                        <span :class="['w-1.5 rounded-full shrink-0', tx.Status === 'Proses' ? 'bg-warning-500' : tx.Status === 'Selesai' ? 'bg-success-600' : tx.Status === 'Batal' ? 'bg-danger-600' : 'bg-info-600']"></span>
+                        <div class="flex-1 min-w-0">
                         <div class="flex justify-between items-center mb-1 gap-2">
                             <h3 class="text-[0.8125rem] font-black text-ink uppercase tracking-tight truncate">{{ getCustomerName(tx) }}</h3>
-                            <span class="text-[0.6875rem] font-bold text-muted font-mono tracking-wider num-tabular shrink-0">{{ tx['No Nota'] || tx.ID }}</span>
+                            <span class="text-[0.6875rem] font-bold text-brand-700 bg-brand-50 border border-brand-200 px-2 py-0.5 rounded-md font-mono tracking-wider num-tabular shrink-0">{{ tx['No Nota'] || tx.ID }}</span>
                         </div>
                         <div class="flex justify-between items-start mb-2 gap-2">
                             <p class="text-xs font-semibold text-muted leading-snug w-2/3 truncate">{{ (tx['Layanan'] || '').replace(/\+/g, ', ') }}</p>
-                            <p class="text-xs font-black text-ink whitespace-nowrap w-1/3 text-right num-tabular">{{ formatRupiah(tx['Total Harga']) }}</p>
+                            <p class="text-xs sm:text-sm font-black text-brand-700 whitespace-nowrap w-1/3 text-right num-tabular">{{ formatRupiah(tx['Total Harga']) }}</p>
                         </div>
                         <div class="flex justify-between items-center gap-2">
                             <p class="text-[0.6875rem] font-semibold text-muted num-tabular">
@@ -370,6 +373,7 @@ const startScan = async () => {
                                 <span v-else-if="getNormalizedBayar(tx) === 'Potong Kuota'" class="badge-chip badge-brand text-[0.625rem] rounded-md">KUOTA</span>
                                 <span v-else class="badge-chip badge-danger text-[0.625rem] rounded-md">BELUM LUNAS</span>
                             </div>
+                        </div>
                         </div>
                     </div>
                     
@@ -398,7 +402,7 @@ const startScan = async () => {
         </div>
 
         <!-- Footer POS -->
-        <div class="fixed bottom-0 left-0 w-full bg-surface border-t border-line pt-2.5 px-4 shadow-sm z-30 flex justify-center" style="padding-bottom: max(0.625rem, env(safe-area-inset-bottom, 0px));">
+        <div class="fixed bottom-0 left-0 w-full bg-surface border-t-2 border-brand-200 pt-2.5 px-4 shadow-sm z-30 flex justify-center" style="padding-bottom: max(0.625rem, env(safe-area-inset-bottom, 0px));">
             <div class="w-full max-w-3xl">
                 <button @click="openAddTransaction" class="w-full min-h-[48px] bg-brand-700 hover:bg-brand-800 text-white font-black tracking-wide py-3 rounded-xl shadow-xs flex items-center justify-center text-sm transition-[background-color,transform] duration-150 ease-smooth active:scale-[0.98]"><i class="ph-bold ph-plus-circle text-lg mr-2"></i> TAMBAH TRX BARU</button>
             </div>
@@ -408,9 +412,9 @@ const startScan = async () => {
         <Transition name="modal-fade">
         <div v-if="isDetailModalOpen" class="fixed inset-0 bg-ink/60 z-[9999] flex items-end sm:items-center justify-center sm:p-4">
             <div class="modal-panel bg-surface rounded-t-2xl sm:rounded-2xl shadow-md border border-line w-full max-w-md flex flex-col overflow-hidden max-h-[90vh] mx-auto">
-                <div class="px-5 py-4 border-b border-line flex justify-between items-center bg-surface z-20 shrink-0">
-                    <h3 class="text-lg font-black text-ink tracking-tight">Edit / Update Transaksi</h3>
-                    <button type="button" @click="closeDetailModal" class="w-11 h-11 bg-surface-muted text-muted rounded-full flex items-center justify-center hover:bg-danger-50 hover:text-danger-700 active:scale-[0.98] transition-[background-color,color,transform] duration-150"><i class="ph-bold ph-x text-lg"></i></button>
+                <div class="px-5 py-4 border-b border-brand-200 flex justify-between items-center bg-brand-50 z-20 shrink-0">
+                    <h3 class="text-lg font-black text-ink tracking-tight flex items-center gap-2"><span class="w-8 h-8 rounded-lg bg-brand-700 text-white flex items-center justify-center text-base"><i class="ph-bold ph-receipt"></i></span> Edit / Update Transaksi</h3>
+                    <button type="button" @click="closeDetailModal" class="w-11 h-11 bg-surface text-muted border border-line rounded-full flex items-center justify-center hover:bg-danger-50 hover:text-danger-700 active:scale-[0.98] transition-[background-color,color,transform] duration-150"><i class="ph-bold ph-x text-lg"></i></button>
                 </div>
                 
                 <div class="p-5 overflow-y-auto bg-surface-subtle flex-1 w-full flex justify-center items-start" v-if="selectedTx">
@@ -469,9 +473,9 @@ const startScan = async () => {
         <Transition name="modal-fade">
         <div v-if="isSuccessModalOpen" class="fixed inset-0 bg-ink/70 z-[9999] flex items-center justify-center p-4">
             <div class="modal-panel bg-surface rounded-2xl shadow-md border border-line w-full max-w-sm flex flex-col relative overflow-hidden max-h-[85vh]">
-                <div class="px-5 py-4 border-b border-line flex justify-between items-center bg-surface z-20 shrink-0">
-                    <h3 class="text-lg font-black text-ink tracking-tight">Preview Nota</h3>
-                    <button type="button" @click="closeSuccessModal" class="w-11 h-11 bg-surface-muted text-muted rounded-full flex items-center justify-center hover:bg-danger-50 hover:text-danger-700 active:scale-[0.98] transition-[background-color,color,transform] duration-150">
+                <div class="px-5 py-4 border-b border-brand-200 flex justify-between items-center bg-brand-50 z-20 shrink-0">
+                    <h3 class="text-lg font-black text-ink tracking-tight flex items-center gap-2"><span class="w-8 h-8 rounded-lg bg-brand-700 text-white flex items-center justify-center text-base"><i class="ph-bold ph-check-circle"></i></span> Preview Nota</h3>
+                    <button type="button" @click="closeSuccessModal" class="w-11 h-11 bg-surface border border-line text-muted rounded-full flex items-center justify-center hover:bg-danger-50 hover:text-danger-700 active:scale-[0.98] transition-[background-color,color,transform] duration-150">
                         <i class="ph-bold ph-x text-lg"></i>
                     </button>
                 </div>

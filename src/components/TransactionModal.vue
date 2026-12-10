@@ -184,22 +184,22 @@ const hasPendingPhotoUpload = computed(() => Boolean(formData.value?.ID && store
         <!-- Modal Panel -->
         <div class="modal-panel relative bg-surface rounded-2xl shadow-md w-full flex flex-col overflow-hidden border border-line" :class="isViewOnly ? 'max-w-2xl max-h-[95vh]' : 'max-w-4xl max-h-full'">
             <!-- Header (View Mode) -->
-            <div v-if="isViewOnly" class="px-5 sm:px-6 py-3.5 border-b border-line flex justify-between items-center bg-surface z-20 shrink-0">
-                <h3 class="text-base sm:text-lg font-black text-ink tracking-tight flex items-center">
-                    <i class="ph-bold ph-receipt mr-2 text-brand-700"></i> Detail Transaksi
+            <div v-if="isViewOnly" class="px-5 sm:px-6 py-3.5 border-b border-brand-200 flex justify-between items-center bg-brand-50 z-20 shrink-0">
+                <h3 class="text-base sm:text-lg font-black text-ink tracking-tight flex items-center gap-2.5">
+                    <span class="w-9 h-9 rounded-xl bg-brand-700 text-white flex items-center justify-center text-base shrink-0"><i class="ph-bold ph-receipt"></i></span> Detail Transaksi
                 </h3>
                 <div class="flex items-center gap-2">
                     <button @click="$emit('edit', formData)" title="Edit Transaksi" class="w-11 h-11 bg-warning-50 border border-warning-200 text-warning-800 rounded-full flex items-center justify-center hover:bg-warning-100 active:scale-[0.98] transition-[background-color,transform] duration-150">
                         <i class="ph-bold ph-pencil-simple text-base"></i>
                     </button>
-                    <button @click="closeModal" class="w-11 h-11 bg-surface-muted text-muted rounded-full flex items-center justify-center hover:bg-danger-50 hover:text-danger-700 active:scale-[0.98] transition-[background-color,color,transform] duration-150">
+                    <button @click="closeModal" class="w-11 h-11 bg-surface border border-line text-muted rounded-full flex items-center justify-center hover:bg-danger-50 hover:text-danger-700 active:scale-[0.98] transition-[background-color,color,transform] duration-150">
                         <i class="ph-bold ph-x text-base"></i>
                     </button>
                 </div>
             </div>
             
             <!-- Header (Edit Mode) -->
-            <div v-else class="px-6 py-5 border-b border-line flex justify-between items-center bg-surface-subtle shrink-0">
+            <div v-else class="px-6 py-5 border-b border-brand-200 flex justify-between items-center bg-brand-50 shrink-0">
                 <div>
                     <h3 class="text-xl font-bold text-ink">{{ title }}</h3>
                     <p class="text-sm font-semibold text-muted mt-1" v-if="formData.ID">ID Transaksi: <span class="text-brand-700">{{ formData.ID }}</span></p>

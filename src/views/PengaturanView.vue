@@ -167,24 +167,24 @@ const saveSettings = async () => {
     <div class="p-4 sm:p-6 w-full flex-1 flex flex-col min-h-0 min-w-0 items-center overflow-y-auto">
         <div class="w-full max-w-4xl space-y-6 pb-20">
             <!-- Header -->
-            <div class="bg-surface rounded-2xl p-6 shadow-sm border border-line flex items-center justify-between">
+            <div class="bg-brand-700 text-white rounded-2xl p-6 shadow-sm border border-brand-800 flex items-center justify-between">
                 <div>
-                    <h2 class="text-xl sm:text-2xl font-black text-ink tracking-tight flex items-center">
-                        <div class="w-10 h-10 rounded-xl bg-brand-50 border border-brand-200 text-brand-700 flex items-center justify-center mr-3 shrink-0">
+                    <h2 class="text-xl sm:text-2xl font-black text-white tracking-tight flex items-center">
+                        <div class="w-10 h-10 rounded-xl bg-brand-800 border border-brand-600 text-white flex items-center justify-center mr-3 shrink-0">
                             <i class="ph-bold ph-gear text-xl"></i>
                         </div>
                         Pengaturan Sistem
                     </h2>
-                    <p class="text-muted font-medium text-sm mt-1 ml-[52px]">Sesuaikan informasi toko, koneksi printer, dan preferensi struk aplikasi Anda.</p>
+                    <p class="text-brand-50 font-medium text-sm mt-1 ml-[52px]">Sesuaikan informasi toko, koneksi printer, dan preferensi struk aplikasi Anda.</p>
                 </div>
             </div>
 
             <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
                 <!-- Col 1: Informasi Toko -->
                 <div class="space-y-6">
-                    <div class="bg-surface rounded-2xl p-6 sm:p-7 shadow-sm border border-line">
-                        <h3 class="text-lg font-bold text-ink mb-5 flex items-center">
-                            <i class="ph-fill ph-storefront text-brand-600 mr-2 text-xl"></i> Informasi Toko
+                    <div class="ui-card p-6 sm:p-7">
+                        <h3 class="text-lg font-bold text-ink mb-5 flex items-center gap-2.5">
+                            <span class="ui-icon-chip bg-brand-700"><i class="ph-fill ph-storefront"></i></span> Informasi Toko
                         </h3>
                         
                         <div class="space-y-4">
@@ -204,9 +204,9 @@ const saveSettings = async () => {
                     </div>
 
                     <!-- Col 1: Logo Upload -->
-                    <div class="bg-surface rounded-2xl p-6 sm:p-7 shadow-sm border border-line">
-                        <h3 class="text-lg font-bold text-ink mb-5 flex items-center">
-                            <i class="ph-fill ph-image text-brand-600 mr-2 text-xl"></i> Logo Toko
+                    <div class="ui-card p-6 sm:p-7">
+                        <h3 class="text-lg font-bold text-ink mb-5 flex items-center gap-2.5">
+                            <span class="ui-icon-chip bg-info-700"><i class="ph-fill ph-image"></i></span> Logo Toko
                         </h3>
 
                         <div class="flex items-center gap-5">
@@ -239,9 +239,9 @@ const saveSettings = async () => {
                     </div>
 
                     <!-- Col 1: Cloudinary Unsigned Foto Transaksi -->
-                    <div class="bg-surface rounded-2xl p-6 sm:p-7 shadow-sm border border-line">
-                        <h3 class="text-lg font-bold text-ink mb-2 flex items-center">
-                            <i class="ph-fill ph-cloud-arrow-up text-brand-600 mr-2 text-xl"></i> Cloudinary Foto Transaksi
+                    <div class="ui-card p-6 sm:p-7">
+                        <h3 class="text-lg font-bold text-ink mb-2 flex items-center gap-2.5">
+                            <span class="ui-icon-chip bg-info-700"><i class="ph-fill ph-cloud-arrow-up"></i></span> Cloudinary Foto Transaksi
                         </h3>
                         <p class="text-xs font-medium text-muted mb-5 leading-relaxed">
                             Foto transaksi menggunakan <strong>Unsigned Upload Preset</strong> Cloudinary ke folder <code class="px-1.5 py-0.5 bg-surface-muted rounded text-ink font-mono">wrlaundry/transaksi</code> (tanpa API key/secret). Tersinkron ke semua HP kasir.
@@ -260,9 +260,9 @@ const saveSettings = async () => {
                     </div>
 
                     <!-- Col 1: Tampilan Aplikasi -->
-                    <div class="bg-surface rounded-2xl p-6 sm:p-7 shadow-sm border border-line">
-                        <h3 class="text-lg font-bold text-ink mb-5 flex items-center">
-                            <i class="ph-fill ph-monitor text-brand-600 mr-2 text-xl"></i> Tampilan Aplikasi
+                    <div class="ui-card p-6 sm:p-7">
+                        <h3 class="text-lg font-bold text-ink mb-5 flex items-center gap-2.5">
+                            <span class="ui-icon-chip bg-success-700"><i class="ph-fill ph-monitor"></i></span> Tampilan Aplikasi
                         </h3>
 
                         <div class="space-y-4">
@@ -286,9 +286,9 @@ const saveSettings = async () => {
 
                 <!-- Col 2: Printer & Footer -->
                 <div class="space-y-6">
-                    <div class="bg-surface rounded-2xl p-6 sm:p-7 shadow-sm border border-line">
-                        <h3 class="text-lg font-bold text-ink mb-5 flex items-center">
-                            <i class="ph-fill ph-printer text-brand-600 mr-2 text-xl"></i> Printer Bluetooth
+                    <div class="ui-card p-6 sm:p-7">
+                        <h3 class="text-lg font-bold text-ink mb-5 flex items-center gap-2.5">
+                            <span class="ui-icon-chip bg-info-700"><i class="ph-fill ph-printer"></i></span> Printer Bluetooth
                         </h3>
                         
                         <div class="space-y-4">
@@ -319,9 +319,9 @@ const saveSettings = async () => {
                         </div>
                     </div>
 
-                    <div class="bg-surface rounded-2xl p-6 sm:p-7 shadow-sm border border-line">
-                        <h3 class="text-lg font-bold text-ink mb-5 flex items-center">
-                            <i class="ph-fill ph-receipt text-brand-600 mr-2 text-xl"></i> Ketentuan Struk
+                    <div class="ui-card p-6 sm:p-7">
+                        <h3 class="text-lg font-bold text-ink mb-5 flex items-center gap-2.5">
+                            <span class="ui-icon-chip bg-warning-800"><i class="ph-fill ph-receipt"></i></span> Ketentuan Struk
                         </h3>
                         
                         <div class="space-y-4">
@@ -336,10 +336,10 @@ const saveSettings = async () => {
                     </div>
 
                     <!-- Versi Aplikasi -->
-                    <div class="bg-surface rounded-2xl p-6 sm:p-7 shadow-sm border border-line">
+                    <div class="ui-card p-6 sm:p-7">
                         <div class="flex items-center justify-between gap-2 mb-5">
-                            <h3 class="text-lg font-bold text-ink flex items-center">
-                                <i class="ph-fill ph-info text-brand-600 mr-2 text-xl"></i> Versi Aplikasi
+                            <h3 class="text-lg font-bold text-ink flex items-center gap-2.5">
+                                <span class="ui-icon-chip bg-brand-700"><i class="ph-fill ph-info"></i></span> Versi Aplikasi
                             </h3>
                             <span class="badge-chip badge-brand text-[0.625rem]">
                                 {{ appVersionInfo.platform }}

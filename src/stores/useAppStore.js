@@ -179,6 +179,7 @@ let produksiListenersUnsubs = [];
 let inFlightInitialPromise = null;
 let inFlightSoftRefreshPromise = null;
 let inFlightCoveragePromise = null;
+let inFlightBgAuthPromise = null;
 let cacheSaveTimer = null;
 let syncQueueTimer = null;
 let networkListenersBound = false;
@@ -188,6 +189,115 @@ let produksiCursor = {
     mainHasMore: false,
     legacyOldestKey: '',
     legacyHasMore: false
+};
+
+const normalizeBootRole = (roleVal) => {
+    const upper = String(roleVal || '').trim().toUpperCase();
+    return upper === 'ADMIN' || upper === 'STAFF' ? upper : '';
+};
+
+const readBootCachedUserHint = () => {
+    if (typeof localStorage === 'undefined') return null;
+    try {
+        const raw = localStorage.getItem('zettbotUserAuth');
+        if (!raw) return null;
+        const parsed = JSON.parse(raw);
+        if (!parsed || typeof parsed !== 'object') return null;
+        const uid = String(parsed.UID || '').trim();
+        const role = normalizeBootRole(parsed.Role);
+        if (!uid || !role) return null;
+        return {
+            ID: parsed.ID || '',
+            UID: uid,
+            Username: parsed.Username || '',
+            Nama: parsed.Nama || parsed['Nama Lengkap'] || parsed.Username || 'User',
+            'Nama Lengkap': parsed['Nama Lengkap'] || parsed.Nama || parsed.Username || 'User',
+            Role: role
+        };
+    } catch (_) {
+        return null;
+    }
+};
+
+const createEmptyAppData = () => ({
+    produksi: [],
+    pelanggan: [],
+    waktu: [],
+    kiloan: [],
+    satuan: [],
+    pewangi: [],
+    member: [],
+    users: [],
+    pengaturan: {}
+});
+
+const parseValidatedLocalCache = (expectedUid = '') => {
+    if (typeof localStorage === 'undefined') return null;
+    try {
+        const raw = localStorage.getItem(APP_CACHE_KEY);
+        if (!raw) return null;
+        const parsed = JSON.parse(raw);
+        if (!parsed || !parsed.data || typeof parsed.data !== 'object') return null;
+        if (expectedUid && parsed.uid && String(parsed.uid) !== String(expectedUid)) {
+            localStorage.removeItem(APP_CACHE_KEY);
+            return null;
+        }
+        const cached = parsed.data;
+        const savedAt = Number(parsed.savedAt) || 0;
+        const ageMs = Date.now() - savedAt;
+        const isExpired = !savedAt || ageMs > CACHE_STALE_MS;
+        return {
+            appData: {
+                produksi: Array.isArray(cached.produksi) ? cached.produksi : [],
+                pelanggan: Array.isArray(cached.pelanggan) ? cached.pelanggan : [],
+                waktu: Array.isArray(cached.waktu) ? cached.waktu : [],
+                kiloan: Array.isArray(cached.kiloan) ? cached.kiloan : [],
+                satuan: Array.isArray(cached.satuan) ? cached.satuan : [],
+                pewangi: Array.isArray(cached.pewangi) ? cached.pewangi : [],
+                member: Array.isArray(cached.member) ? cached.member : [],
+                users: Array.isArray(cached.users) ? cached.users : [],
+                pengaturan: cached.pengaturan && typeof cached.pengaturan === 'object' ? cached.pengaturan : {}
+            },
+            savedAt,
+            hasMoreProduksi: Boolean(parsed.hasMoreProduksi),
+            isExpired
+        };
+    } catch (_) {
+        localStorage.removeItem(APP_CACHE_KEY);
+        return null;
+    }
+};
+
+const readBootCacheSnapshot = () => {
+    const t0 = typeof performance !== 'undefined' ? performance.now() : Date.now();
+    const userHint = readBootCachedUserHint();
+    const fallback = {
+        appData: createEmptyAppData(),
+        currentUser: null,
+        cacheSavedAt: 0,
+        hasMoreProduksi: false,
+        isUsingCache: false,
+        hasLoadedAnyData: false,
+        isDataStale: false,
+        isLoading: false,
+        bootCacheMs: 0
+    };
+    if (!userHint) return fallback;
+    const validCache = parseValidatedLocalCache(userHint.UID);
+    if (!validCache) return fallback;
+    const isOfflineNow = typeof navigator !== 'undefined' ? !navigator.onLine : false;
+    const t1 = typeof performance !== 'undefined' ? performance.now() : Date.now();
+    return {
+        appData: validCache.appData,
+        currentUser: userHint,
+        cacheSavedAt: validCache.savedAt,
+        hasMoreProduksi: validCache.hasMoreProduksi,
+        isUsingCache: true,
+        hasLoadedAnyData: true,
+        isDataStale: isOfflineNow || validCache.isExpired,
+        isLoading: false,
+        bootCacheMs: Math.round((t1 - t0) * 100) / 100
+    };
 };
 
 const loadStoredSyncQueue = () => {
@@ -209,36 +319,30 @@ const getSecondaryAuth = () => {
 };
 
 export const useAppStore = defineStore('appData', {
-  state: () => ({
-    appData: {
-      produksi: [],
-      pelanggan: [],
-      waktu: [],
-      kiloan: [],
-      satuan: [],
-      pewangi: [],
-      member: [],
-      users: [],
-      pengaturan: {}
-    },
+  state: () => {
+    const boot = readBootCacheSnapshot();
+    return {
+    appData: boot.appData,
     appConfig: {},
-    isLoading: true,
+    isLoading: boot.isLoading,
     isSyncing: false,
-    isUsingCache: false,
-    isDataStale: false,
+    isUsingCache: boot.isUsingCache,
+    isDataStale: boot.isDataStale,
     isOffline: typeof navigator !== 'undefined' ? !navigator.onLine : false,
-    cacheSavedAt: 0,
-    hasLoadedAnyData: false,
+    cacheSavedAt: boot.cacheSavedAt,
+    bootCacheMs: boot.bootCacheMs,
+    hasLoadedAnyData: boot.hasLoadedAnyData,
     hasFreshSync: false,
-    hasMoreProduksi: false,
+    hasMoreProduksi: boot.hasMoreProduksi,
     isLoadingMoreProduksi: false,
     isLoadingPeriodCoverage: false,
     periodCoverageNotice: '',
     produksiLimit: DEFAULT_PRODUKSI_LIMIT,
     dataError: '',
-    currentUser: null, // For auth (never holds password)
+    currentUser: boot.currentUser, // Optimistic cache tampilan UI hanya sampai Firebase Auth terverifikasi
     firebaseUser: null,
     authReady: false,
+    authVerifiedOnce: false,
     authError: '',
     isMigratingAuth: false,
     syncQueue: loadStoredSyncQueue(),
@@ -247,8 +351,18 @@ export const useAppStore = defineStore('appData', {
     connectedPrinter: null, // For bluetooth printer {name, address}
     isBluetoothModalOpen: false,
     appZoom: parseInt(localStorage.getItem('waroenk_zoom')) || 16,
-  }),
+  };
+  },
   getters: {
+    hasOptimisticCachedSession(state) {
+      return Boolean(
+        state.hasLoadedAnyData &&
+        state.isUsingCache &&
+        state.currentUser &&
+        state.currentUser.UID &&
+        normalizeBootRole(state.currentUser.Role)
+      );
+    },
     pendingSyncCount(state) {
       const q = state.syncQueue || [];
       if (q.length === 0) return 0;
@@ -474,46 +588,22 @@ export const useAppStore = defineStore('appData', {
         }, 800);
     },
     restoreFromLocalCache() {
-        if (typeof localStorage === 'undefined') return false;
-        try {
-            const raw = localStorage.getItem(APP_CACHE_KEY);
-            if (!raw) return false;
-            const parsed = JSON.parse(raw);
-            if (!parsed || !parsed.data || typeof parsed.data !== 'object') return false;
+        const t0 = typeof performance !== 'undefined' ? performance.now() : Date.now();
+        const activeUid = auth.currentUser?.uid || this.firebaseUser?.uid || this.currentUser?.UID || '';
+        const validCache = parseValidatedLocalCache(activeUid);
+        if (!validCache) return false;
 
-            const activeUid = auth.currentUser?.uid || this.firebaseUser?.uid || '';
-            if (activeUid && parsed.uid && parsed.uid !== activeUid) {
-                localStorage.removeItem(APP_CACHE_KEY);
-                return false;
-            }
-
-            const cached = parsed.data;
-            this.appData = {
-                produksi: this.sortDataByIdDesc(Array.isArray(cached.produksi) ? cached.produksi : []),
-                pelanggan: Array.isArray(cached.pelanggan) ? cached.pelanggan : [],
-                waktu: Array.isArray(cached.waktu) ? cached.waktu : [],
-                kiloan: Array.isArray(cached.kiloan) ? cached.kiloan : [],
-                satuan: Array.isArray(cached.satuan) ? cached.satuan : [],
-                pewangi: Array.isArray(cached.pewangi) ? cached.pewangi : [],
-                member: Array.isArray(cached.member) ? cached.member : [],
-                users: Array.isArray(cached.users) ? cached.users : [],
-                pengaturan: cached.pengaturan && typeof cached.pengaturan === 'object' ? cached.pengaturan : {}
-            };
-
-            this.cacheSavedAt = Number(parsed.savedAt) || 0;
-            this.hasLoadedAnyData = true;
-            this.isUsingCache = true;
-            this.hasMoreProduksi = Boolean(parsed.hasMoreProduksi);
-            this.applyPendingSyncQueueToAppData();
-            const ageMs = Date.now() - this.cacheSavedAt;
-            const isExpired = !this.cacheSavedAt || ageMs > CACHE_STALE_MS;
-            this.isDataStale = this.isOffline || !this.hasFreshSync || isExpired;
-            return true;
-        } catch (err) {
-            console.warn('Cache lokal rusak, diabaikan:', err);
-            localStorage.removeItem(APP_CACHE_KEY);
-            return false;
-        }
+        this.appData = validCache.appData;
+        this.cacheSavedAt = validCache.savedAt;
+        this.hasLoadedAnyData = true;
+        this.isUsingCache = true;
+        this.hasMoreProduksi = validCache.hasMoreProduksi;
+        this.applyPendingSyncQueueToAppData();
+        this.isDataStale = this.isOffline || !this.hasFreshSync || validCache.isExpired;
+        this.isLoading = false;
+        const t1 = typeof performance !== 'undefined' ? performance.now() : Date.now();
+        this.bootCacheMs = Math.round((t1 - t0) * 100) / 100;
+        return true;
     },
     clearLocalCache() {
         if (cacheSaveTimer) {
@@ -949,24 +1039,30 @@ export const useAppStore = defineStore('appData', {
     },
     async fetchInitialData({ force = false, background = false } = {}) {
         this.initNetworkListeners();
-        if (!this.hasLoadedAnyData && !background) {
+
+        // Langkah 1 (sinkron): Pulihkan cache lokal SEBELUM menunggu Firebase Auth atau jaringan
+        const restoredNow = !force && !this.hasLoadedAnyData ? this.restoreFromLocalCache() : false;
+        const hasCache = restoredNow || (!force && this.hasLoadedAnyData);
+        if (hasCache) {
+            this.isLoading = false;
+            if ((this.syncQueue || []).length > 0) {
+                this.applyPendingSyncQueueToAppData();
+            }
+        } else if (!background && (auth.currentUser || readBootCachedUserHint())) {
+            // Overlay loading penuh HANYA tampil saat tidak ada cache lokal sama sekali untuk user yang sudah login
             this.isLoading = true;
+        } else {
+            this.isLoading = false;
         }
 
         try {
             const fbUser = await this.waitForAuthReady();
             if (!fbUser) {
-                // Belum login: hentikan loading dan pastikan cache bersih tanpa membaca RTDB
+                // Belum login / sesi tidak valid: hentikan loading dan bersihkan sesi lokal tanpa membaca RTDB
                 this.cleanupRealtimeDataListeners();
                 this.clearLocalCache();
                 this.dataError = '';
                 return;
-            }
-
-            const restoredNow = !force && !this.hasLoadedAnyData ? this.restoreFromLocalCache() : false;
-            const hasCache = restoredNow || (!force && this.isUsingCache && this.hasLoadedAnyData);
-            if (hasCache) {
-                this.isLoading = false;
             }
 
             if (typeof navigator !== 'undefined' && !navigator.onLine) {
@@ -981,7 +1077,7 @@ export const useAppStore = defineStore('appData', {
             }
 
             if (hasCache && !force && !background) {
-                // Cache sudah tampil seketika: sinkronisasi berjalan di latar belakang tanpa memblokir UI
+                // Cache sudah tampil seketika: sinkronisasi berjalan senyap di latar belakang
                 this.syncFromFirebase({ force: false });
                 return;
             }
@@ -2354,10 +2450,57 @@ export const useAppStore = defineStore('appData', {
         this.cleanupRealtimeDataListeners();
         this.clearLocalCache();
         this.currentUser = null;
+        this.authVerifiedOnce = false;
         localStorage.removeItem('zettbotUserAuth');
         if (message) {
             this.authError = message;
         }
+    },
+    verifyAuthSessionInBackground(routerInstance = null) {
+        if (inFlightBgAuthPromise) return inFlightBgAuthPromise;
+        inFlightBgAuthPromise = (async () => {
+            try {
+                const fbUser = await this.waitForAuthReady();
+                const currentRoute = routerInstance?.currentRoute?.value;
+                if (!fbUser) {
+                    this.clearCurrentUserSession();
+                    if (currentRoute && currentRoute.path.startsWith('/admin')) {
+                        routerInstance.replace('/');
+                    }
+                    return null;
+                }
+
+                // Pastikan cache yang sedang tampil memang milik UID yang terautentikasi di Firebase Auth
+                const cachedUser = readBootCachedUserHint();
+                if (cachedUser && cachedUser.UID && cachedUser.UID !== fbUser.uid) {
+                    this.clearLocalCache();
+                }
+
+                const profile = await this.resolveAuthenticatedUser(fbUser, true);
+                if (!profile) {
+                    if (currentRoute && currentRoute.path.startsWith('/admin')) {
+                        routerInstance.replace('/');
+                    }
+                    return null;
+                }
+
+                const role = this.normalizeUserRole(profile.Role);
+                if (currentRoute) {
+                    if (currentRoute.name === 'login' || currentRoute.path === '/') {
+                        routerInstance.replace(role === 'STAFF' ? '/admin/staff' : '/admin');
+                    } else if (role === 'STAFF' && currentRoute.path !== '/admin/staff') {
+                        routerInstance.replace('/admin/staff');
+                    }
+                }
+
+                // Mulai sync RTDB HANYA setelah Firebase Auth & user role terverifikasi
+                this.fetchInitialData({ background: this.hasLoadedAnyData });
+                return profile;
+            } finally {
+                inFlightBgAuthPromise = null;
+            }
+        })();
+        return inFlightBgAuthPromise;
     },
     initAuthListener() {
         if (authStateUnsubscribe) return;
@@ -2451,6 +2594,7 @@ export const useAppStore = defineStore('appData', {
         }
 
         this.authError = '';
+        this.authVerifiedOnce = true;
         this.setCurrentUserSession(matchedRecord);
         this.startActiveUserWatcher(fbUser.uid);
         return this.currentUser;
@@ -2680,7 +2824,8 @@ export const useAppStore = defineStore('appData', {
             if (!profile) {
                 throw new Error(this.authError || 'Gagal memverifikasi sesi akun.');
             }
-            await this.fetchInitialData();
+            this.restoreFromLocalCache();
+            void this.fetchInitialData({ background: this.hasLoadedAnyData });
             return profile;
         } finally {
             this.isMigratingAuth = false;

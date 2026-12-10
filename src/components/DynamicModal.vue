@@ -56,9 +56,9 @@ const saveModal = () => {
         <!-- Modal Panel -->
         <div class="modal-panel relative bg-surface rounded-2xl shadow-md border border-line w-full max-w-lg flex flex-col overflow-hidden">
             <!-- Header -->
-            <div class="px-6 py-4 border-b border-line flex justify-between items-center bg-surface-subtle">
+            <div class="px-6 py-4 border-b border-brand-200 flex justify-between items-center bg-brand-50">
                 <h3 class="text-lg font-bold text-ink">{{ title }}</h3>
-                <button @click="closeModal" class="w-11 h-11 rounded-full flex items-center justify-center text-muted hover:text-ink hover:bg-surface-muted active:scale-[0.98] transition-[background-color,color,transform] duration-150">
+                <button @click="closeModal" class="w-11 h-11 bg-surface border border-line rounded-full flex items-center justify-center text-muted hover:text-danger-700 hover:bg-danger-50 active:scale-[0.98] transition-[background-color,color,transform] duration-150">
                     <i class="ph-bold ph-x text-xl"></i>
                 </button>
             </div>

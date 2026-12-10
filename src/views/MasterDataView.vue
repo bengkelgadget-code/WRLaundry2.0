@@ -540,7 +540,7 @@ const saveModalData = async (formData) => {
         <div class="w-full max-w-7xl flex-1 flex flex-col min-h-0">
             <div class="bg-surface rounded-2xl shadow-sm border border-line flex flex-col flex-1 overflow-hidden min-h-0 min-w-0">
             
-            <div class="p-4 sm:p-5 flex justify-end items-center bg-surface z-10 shrink-0 border-b border-line">
+            <div class="p-4 sm:p-5 flex justify-end items-center bg-brand-50 z-10 shrink-0 border-b border-brand-200">
                 <div class="flex items-center justify-end w-full gap-2.5 sm:gap-3" v-if="currentConfig.fields.length > 0">
                     <div class="relative flex items-center min-h-[44px] w-full max-w-[260px] bg-surface-subtle border border-line rounded-xl focus-within:bg-surface focus-within:border-brand-500 focus-within:ring-2 focus-within:ring-brand-100 transition-[background-color,border-color,box-shadow] duration-150 overflow-hidden shrink">
                         <i class="ph-bold ph-magnifying-glass text-muted ml-3 shrink-0"></i>

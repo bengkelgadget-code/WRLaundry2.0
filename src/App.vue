@@ -5,8 +5,6 @@ import { useAppStore } from './stores/useAppStore';
 import { CapacitorUpdater } from '@capgo/capacitor-updater';
 import { App as CapacitorApp } from '@capacitor/app';
 import { useRouter } from 'vue-router';
-import { BarcodeScanner } from '@capacitor-mlkit/barcode-scanning';
-import { BluetoothSerial } from '@e-is/capacitor-bluetooth-serial';
 
 const store = useAppStore();
 const router = useRouter();
@@ -52,10 +50,9 @@ watch(
 );
 
 const staleStatusText = computed(() => {
-  if (store.isSyncing) return 'Menyinkronkan data...';
   if (store.isOffline) return 'Offline — data mungkin belum terbaru';
+  if (store.dataError) return 'Gagal sinkron — data mungkin belum terbaru';
   if (store.isDataStale) {
-    if (store.dataError) return 'Data mungkin belum terbaru';
     if (store.cacheSavedAt) {
       const mins = Math.max(1, Math.floor((Date.now() - store.cacheSavedAt) / 60000));
       return `Cache ${mins} mnt lalu — belum tersinkron`;
@@ -63,6 +60,15 @@ const staleStatusText = computed(() => {
     return 'Data mungkin belum terbaru';
   }
   return '';
+});
+
+const showStatusPill = computed(() => {
+  if (store.isLoading || (store.dataError && !store.hasLoadedAnyData)) return false;
+  if (!(store.firebaseUser || store.currentUser) || pillDismissed.value) return false;
+  // Sembunyikan pill saat sinkronisasi latar berjalan normal agar tidak mengganggu saat buka ulang
+  if (store.isOffline) return true;
+  if (store.isSyncing) return false;
+  return Boolean(store.dataError || store.isDataStale);
 });
 
 const retryInitialLoad = () => {
@@ -80,39 +86,22 @@ const handleFallbackLogout = async () => {
 };
 
 onMounted(async () => {
-  store.fetchInitialData();
   store.initBluetooth();
+  store.fetchInitialData();
   
   // Set initial zoom
   document.documentElement.style.fontSize = store.appZoom + 'px';
   
-  // Request All Permissions at Startup (as requested by user)
-  const requestPermissions = async () => {
-    if (!Capacitor.isNativePlatform()) return;
-    
-    const hasRequested = localStorage.getItem('permissions_requested');
-    if (!hasRequested) {
-      try {
-        // Request Camera Permission for Barcode Scanner
-        await BarcodeScanner.requestPermissions();
-        // Request Bluetooth & Location Permissions
-        await BluetoothSerial.enable();
-        
-        localStorage.setItem('permissions_requested', 'true');
-      } catch (e) {
-        console.warn("Failed to request permissions on startup", e);
-      }
-    }
-  };
-  requestPermissions();
-  
+  // Izin kamera & bluetooth TIDAK lagi diminta di startup agar UI tampil instan;
+  // masing-masing diminta saat fitur dipakai (scan barcode / hubungkan printer bluetooth).
   try {
-    await CapacitorUpdater.notifyAppReady();
+    if (Capacitor.isNativePlatform()) {
+      await CapacitorUpdater.notifyAppReady();
+    }
     
-    // Check for self-hosted updates from Vercel
+    // Check for self-hosted updates from Vercel setelah first paint stabil
     const checkForUpdates = async () => {
       try {
-        // Cache buster is important so it doesn't get a stale version.json
         const response = await fetch('https://wr-laundry.vercel.app/version.json', { cache: 'no-store' });
         if (!response.ok) return;
         const data = await response.json();
@@ -121,8 +110,6 @@ onMounted(async () => {
         if (data.version && data.version !== currentVersion) {
           console.log('New update found:', data.version);
           
-          // Optionally notify user here (using custom toast/alert)
-          // For now, it will silently download and apply
           const version = await CapacitorUpdater.download({
             url: `https://wr-laundry.vercel.app${data.url}`,
             version: data.version
@@ -136,7 +123,7 @@ onMounted(async () => {
       }
     };
     
-    checkForUpdates();
+    setTimeout(checkForUpdates, 1500);
 
   } catch (e) {
     console.log("CapacitorUpdater not available in web", e);
@@ -201,26 +188,25 @@ onMounted(async () => {
       </div>
     </div>
 
-    <!-- INDIKATOR NON-BLOKING CACHE / OFFLINE / SINKRONISASI LATAR -->
+    <!-- INDIKATOR NON-BLOKING CACHE / OFFLINE / ERROR (TIDAK TAMPIL SAAT SYNC LATAR NORMAL) -->
     <div
-      v-if="!store.isLoading && !(store.dataError && !store.hasLoadedAnyData) && store.firebaseUser && !pillDismissed && (store.isOffline || store.isDataStale || store.isSyncing)"
+      v-if="showStatusPill"
       class="fixed bottom-3 left-1/2 -translate-x-1/2 z-[95] flex items-center gap-2 px-3.5 py-2 rounded-full shadow-md border text-[11px] font-semibold max-w-[92vw]"
-      :class="store.isSyncing ? 'bg-ink text-white border-ink-secondary' : 'bg-warning-50 text-warning-800 border-warning-200'"
+      :class="store.dataError ? 'bg-danger-50 text-danger-800 border-danger-200' : 'bg-warning-50 text-warning-800 border-warning-200'"
     >
-      <i v-if="store.isSyncing" class="ph-bold ph-arrows-clockwise animate-spin text-brand-400 shrink-0"></i>
-      <i v-else class="ph-bold ph-wifi-slash text-warning-700 shrink-0"></i>
+      <i :class="['ph-bold shrink-0', store.isOffline ? 'ph-wifi-slash text-warning-700' : 'ph-warning-circle text-danger-700']"></i>
       <span class="truncate">{{ staleStatusText }}</span>
       <button
-        v-if="!store.isSyncing"
         @click="retryBackgroundSync"
-        class="ml-1 px-2.5 py-1 rounded-full bg-warning-700 hover:bg-warning-800 text-white font-bold text-[10px] shrink-0 active:scale-[0.98] transition-[background-color,transform] duration-150"
+        class="ml-1 px-2.5 py-1 rounded-full text-white font-bold text-[10px] shrink-0 active:scale-[0.98] transition-[background-color,transform] duration-150"
+        :class="store.dataError ? 'bg-danger-700 hover:bg-danger-800' : 'bg-warning-700 hover:bg-warning-800'"
       >
         Coba Lagi
       </button>
       <button
-        v-if="!store.isSyncing"
         @click="pillDismissed = true"
-        class="w-7 h-7 flex items-center justify-center rounded-full text-warning-800 hover:bg-warning-100 shrink-0 transition-colors duration-150"
+        class="w-7 h-7 flex items-center justify-center rounded-full hover:bg-black/5 shrink-0 transition-colors duration-150"
+        :class="store.dataError ? 'text-danger-800' : 'text-warning-800'"
         title="Tutup"
       >
         <i class="ph-bold ph-x text-xs"></i>
