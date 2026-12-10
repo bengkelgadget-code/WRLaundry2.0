@@ -5,7 +5,8 @@
     "appData": {
       ".read": "auth != null && (root.child('appData/userRoles').child(auth.uid).child('role').val() == 'ADMIN' || root.child('appData/userRoles').child(auth.uid).child('role').val() == 'STAFF')",
       "produksi": {
-        ".write": "auth != null && (root.child('appData/userRoles').child(auth.uid).child('role').val() == 'ADMIN' || root.child('appData/userRoles').child(auth.uid).child('role').val() == 'STAFF')"
+        ".write": "auth != null && (root.child('appData/userRoles').child(auth.uid).child('role').val() == 'ADMIN' || root.child('appData/userRoles').child(auth.uid).child('role').val() == 'STAFF')",
+        ".indexOn": ["Status"]
       },
       "pelanggan": {
         ".write": "auth != null && (root.child('appData/userRoles').child(auth.uid).child('role').val() == 'ADMIN' || root.child('appData/userRoles').child(auth.uid).child('role').val() == 'STAFF')"

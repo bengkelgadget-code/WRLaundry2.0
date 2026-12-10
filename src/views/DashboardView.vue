@@ -1,6 +1,6 @@
 <script setup>
-import { ref, computed } from 'vue';
-import { useAppStore } from '../stores/useAppStore';
+import { ref, computed, watch, onMounted } from 'vue';
+import { useAppStore, parseWaktuMasukDate, sortProduksiListByWaktuDesc } from '../stores/useAppStore';
 
 const store = useAppStore();
 const selectedMonth = ref('');
@@ -10,25 +10,7 @@ const initDate = new Date();
 const initMonthStr = String(initDate.getMonth() + 1).padStart(2, '0');
 selectedMonth.value = `${initDate.getFullYear()}-${initMonthStr}`;
 
-const parseTxDate = (dateStr) => {
-    if (!dateStr) return null;
-    const str = String(dateStr).trim().split(' ')[0];
-    if (str.includes('-') && str.split('-')[0].length === 4) {
-        const d = new Date(str);
-        if (!isNaN(d.getTime())) return d;
-    }
-    const parts = str.split(/[/-]/);
-    if (parts.length === 3) {
-        const day = parseInt(parts[0], 10);
-        const month = parseInt(parts[1], 10) - 1;
-        const year = parseInt(parts[2], 10);
-        if (!isNaN(day) && !isNaN(month) && !isNaN(year)) {
-            return new Date(year, month, day);
-        }
-    }
-    const d = new Date(dateStr);
-    return isNaN(d.getTime()) ? null : d;
-};
+const parseTxDate = (dateStr) => parseWaktuMasukDate(dateStr);
 
 const getTransactionKg = (tx) => {
     if (!tx) return 0;
@@ -53,14 +35,17 @@ const getTransactionKg = (tx) => {
         }
     }
 
-    // 2. Try regex matching on "Layanan" text field (e.g., "Cuci Kering x 5Kg")
+    // 2. Try regex matching on "Layanan" text field (e.g., "Cuci Kering x 5Kg" atau "2,5Kg")
     if (tx['Layanan']) {
-        const regex = /x?\s*([\d.]+)\s*kg/gi;
+        const regex = /x?\s*([\d.,]+)\s*kg/gi;
         let match;
         let foundInText = false;
         while ((match = regex.exec(tx['Layanan'])) !== null) {
-            totalKg += parseFloat(match[1]) || 0;
-            foundInText = true;
+            const parsedNum = parseFloat(String(match[1]).replace(',', '.'));
+            if (!Number.isNaN(parsedNum)) {
+                totalKg += parsedNum;
+                foundInText = true;
+            }
         }
         if (foundInText && totalKg > 0) return Math.round(totalKg * 10) / 10;
     }
@@ -97,8 +82,45 @@ const getTxFinanceBreakdown = (item) => {
     return { isBatal: false, omzet: 0, piutang: total, dpMasuk: 0 };
 };
 
+const requiredCoverageStartMs = computed(() => {
+    const today = new Date();
+    const weekStart = new Date(today.getFullYear(), today.getMonth(), today.getDate() - 6, 0, 0, 0, 0).getTime();
+
+    let selY = today.getFullYear();
+    let selM = today.getMonth() + 1;
+    if (selectedMonth.value && selectedMonth.value.includes('-')) {
+        const parts = selectedMonth.value.split('-');
+        const y = parseInt(parts[0], 10);
+        const m = parseInt(parts[1], 10);
+        if (!Number.isNaN(y) && !Number.isNaN(m) && m >= 1 && m <= 12) {
+            selY = y;
+            selM = m;
+        }
+    }
+    const monthStart = new Date(selY, selM - 1, 1, 0, 0, 0, 0).getTime();
+    return Math.min(weekStart, monthStart);
+});
+
+const ensureDashboardPeriodData = () => {
+    if (!store.firebaseUser) return;
+    store.ensureProduksiCoveredSince(requiredCoverageStartMs.value);
+};
+
+onMounted(() => {
+    ensureDashboardPeriodData();
+});
+
+watch(
+    [requiredCoverageStartMs, () => store.hasFreshSync],
+    ([, fresh]) => {
+        if (fresh) {
+            ensureDashboardPeriodData();
+        }
+    }
+);
+
 const dashboardStats = computed(() => {
-    let masuk = 0, proses = 0, selesai = 0, batal = 0, batalTotal = 0, pendapatan = 0, piutang = 0;
+    let masuk = 0, proses = 0, selesai = 0, batal = 0, batalTotal = 0, pendapatan = 0, dpMasuk = 0, piutang = 0;
     const produksi = store.appData.produksi || [];
     
     const today = new Date();
@@ -115,7 +137,7 @@ const dashboardStats = computed(() => {
         if (status === 'Batal') {
             batalTotal++;
             if (isToday) batal++;
-            return; // Kecualikan transaksi Batal dari pesanan aktif & omzet/piutang
+            return; // Kecualikan transaksi Batal dari pesanan aktif & omzet/DP/piutang
         }
 
         if (status === 'Proses') {
@@ -128,11 +150,12 @@ const dashboardStats = computed(() => {
             const fin = getTxFinanceBreakdown(item);
             masuk++;
             pendapatan += fin.omzet;
+            dpMasuk += fin.dpMasuk;
             piutang += fin.piutang;
         }
     });
 
-    return { masuk, proses, selesai, batal, batalTotal, pendapatan, piutang };
+    return { masuk, proses, selesai, batal, batalTotal, pendapatan, dpMasuk, piutang };
 });
 
 const laporanKg = computed(() => {
@@ -155,9 +178,9 @@ const laporanKg = computed(() => {
         selM = parseInt(parts[1], 10);
     }
 
-    let harian = { kg: 0, trx: 0, pendapatan: 0, piutang: 0, batal: 0 };
-    let mingguan = { kg: 0, trx: 0, pendapatan: 0, piutang: 0, batal: 0 };
-    let bulanan = { kg: 0, trx: 0, pendapatan: 0, piutang: 0, batal: 0 };
+    let harian = { kg: 0, trx: 0, pendapatan: 0, dpMasuk: 0, piutang: 0, batal: 0 };
+    let mingguan = { kg: 0, trx: 0, pendapatan: 0, dpMasuk: 0, piutang: 0, batal: 0 };
+    let bulanan = { kg: 0, trx: 0, pendapatan: 0, dpMasuk: 0, piutang: 0, batal: 0 };
 
     produksi.forEach(item => {
         if (!item) return;
@@ -175,6 +198,7 @@ const laporanKg = computed(() => {
                 harian.kg += kg;
                 harian.trx += 1;
                 harian.pendapatan += fin.omzet;
+                harian.dpMasuk += fin.dpMasuk;
                 harian.piutang += fin.piutang;
             }
         }
@@ -187,6 +211,7 @@ const laporanKg = computed(() => {
                 mingguan.kg += kg;
                 mingguan.trx += 1;
                 mingguan.pendapatan += fin.omzet;
+                mingguan.dpMasuk += fin.dpMasuk;
                 mingguan.piutang += fin.piutang;
             }
         }
@@ -199,6 +224,7 @@ const laporanKg = computed(() => {
                 bulanan.kg += kg;
                 bulanan.trx += 1;
                 bulanan.pendapatan += fin.omzet;
+                bulanan.dpMasuk += fin.dpMasuk;
                 bulanan.piutang += fin.piutang;
             }
         }
@@ -211,6 +237,7 @@ const laporanKg = computed(() => {
             kg: Math.round(harian.kg * 10) / 10,
             trx: harian.trx,
             pendapatan: harian.pendapatan,
+            dpMasuk: harian.dpMasuk,
             piutang: harian.piutang,
             batal: harian.batal
         },
@@ -218,6 +245,7 @@ const laporanKg = computed(() => {
             kg: Math.round(mingguan.kg * 10) / 10,
             trx: mingguan.trx,
             pendapatan: mingguan.pendapatan,
+            dpMasuk: mingguan.dpMasuk,
             piutang: mingguan.piutang,
             batal: mingguan.batal,
             startDateStr: formatShortDate(weekStart),
@@ -227,6 +255,7 @@ const laporanKg = computed(() => {
             kg: Math.round(bulanan.kg * 10) / 10,
             trx: bulanan.trx,
             pendapatan: bulanan.pendapatan,
+            dpMasuk: bulanan.dpMasuk,
             piutang: bulanan.piutang,
             batal: bulanan.batal
         }
@@ -234,7 +263,7 @@ const laporanKg = computed(() => {
 });
 
 const recentTransactions = computed(() => {
-    return (store.appData.produksi || []).slice(0, 10);
+    return sortProduksiListByWaktuDesc(store.appData.produksi || []).slice(0, 10);
 });
 
 const parseRupiah = (val) => {
@@ -294,30 +323,58 @@ const formatWaktu = (val) => {
                 <div class="absolute -right-4 -top-4 w-16 h-16 sm:w-24 sm:h-24 rounded-full bg-white/20 blur-[2px] group-hover:scale-110 transition-transform duration-500"></div>
                 <div class="absolute -bottom-6 -right-2 w-12 h-12 sm:w-16 sm:h-16 rounded-full bg-white/10 blur-[1px] group-hover:scale-125 transition-transform duration-500"></div>
                 <div class="relative z-10 w-9 h-9 sm:w-12 sm:h-12 lg:w-14 lg:h-14 rounded-xl sm:rounded-2xl bg-white/20 backdrop-blur-sm flex items-center justify-center text-xl sm:text-2xl lg:text-3xl mr-2.5 sm:mr-4 lg:mr-5 shadow-inner border border-white/10 shrink-0"><i class="ph-fill ph-wallet text-white"></i></div>
-                <div class="relative z-10 overflow-hidden min-w-0 w-full"><p class="text-[0.625rem] sm:text-[0.6875rem] font-extrabold text-indigo-100 uppercase tracking-wider mb-0.5 sm:mb-1 truncate">Omzet Lunas Hari Ini</p><h3 class="text-base sm:text-2xl lg:text-3xl font-black truncate leading-tight">{{ formatRupiah(dashboardStats.pendapatan) }}</h3></div>
+                <div class="relative z-10 overflow-hidden min-w-0 w-full"><p class="text-[0.625rem] sm:text-[0.6875rem] font-extrabold text-indigo-100 uppercase tracking-wider mb-0.5 sm:mb-1 truncate">Omzet Lunas Hari Ini</p><h3 class="text-base sm:text-2xl lg:text-3xl font-black truncate leading-tight">{{ formatRupiah(dashboardStats.pendapatan) }}</h3><p class="text-[0.5625rem] text-indigo-100/90 font-semibold truncate">Hanya transaksi Lunas</p></div>
             </div>
         </div>
 
-        <!-- PIUTANG & TRANSAKSI BATAL HARI INI (TERPISAH DARI OMZET) -->
-        <div class="grid grid-cols-2 gap-2.5 sm:gap-4 mb-5 sm:mb-8 shrink-0">
+        <!-- DP MASUK, PIUTANG & TRANSAKSI BATAL HARI INI (TERPISAH DARI OMZET LUNAS) -->
+        <div class="grid grid-cols-2 lg:grid-cols-3 gap-2.5 sm:gap-4 mb-5 sm:mb-8 shrink-0">
+            <div class="bg-sky-50/90 border border-sky-200 rounded-2xl p-3 sm:px-5 sm:py-3.5 flex items-center justify-between gap-2 shadow-2xs">
+                <div class="min-w-0">
+                    <p class="text-[0.625rem] sm:text-xs font-black uppercase tracking-wider text-sky-700 truncate">DP Masuk Hari Ini</p>
+                    <p class="text-sm sm:text-lg font-black text-sky-900 truncate">{{ formatRupiah(dashboardStats.dpMasuk) }}</p>
+                    <p class="text-[0.5625rem] sm:text-[0.625rem] text-sky-700/80 font-semibold truncate">Uang muka diterima (belum lunas)</p>
+                </div>
+                <div class="w-8 h-8 sm:w-10 sm:h-10 rounded-xl bg-sky-100 text-sky-700 flex items-center justify-center shrink-0">
+                    <i class="ph-bold ph-money text-lg"></i>
+                </div>
+            </div>
             <div class="bg-amber-50/90 border border-amber-200 rounded-2xl p-3 sm:px-5 sm:py-3.5 flex items-center justify-between gap-2 shadow-2xs">
                 <div class="min-w-0">
-                    <p class="text-[0.625rem] sm:text-xs font-black uppercase tracking-wider text-amber-700 truncate">Piutang Hari Ini (Belum Lunas / DP)</p>
+                    <p class="text-[0.625rem] sm:text-xs font-black uppercase tracking-wider text-amber-700 truncate">Piutang Hari Ini</p>
                     <p class="text-sm sm:text-lg font-black text-amber-900 truncate">{{ formatRupiah(dashboardStats.piutang) }}</p>
+                    <p class="text-[0.5625rem] sm:text-[0.625rem] text-amber-700/80 font-semibold truncate">Belum Lunas & sisa tagihan DP</p>
                 </div>
                 <div class="w-8 h-8 sm:w-10 sm:h-10 rounded-xl bg-amber-100 text-amber-700 flex items-center justify-center shrink-0">
                     <i class="ph-bold ph-hand-coins text-lg"></i>
                 </div>
             </div>
-            <div class="bg-rose-50/90 border border-rose-200 rounded-2xl p-3 sm:px-5 sm:py-3.5 flex items-center justify-between gap-2 shadow-2xs">
+            <div class="col-span-2 lg:col-span-1 bg-rose-50/90 border border-rose-200 rounded-2xl p-3 sm:px-5 sm:py-3.5 flex items-center justify-between gap-2 shadow-2xs">
                 <div class="min-w-0">
                     <p class="text-[0.625rem] sm:text-xs font-black uppercase tracking-wider text-rose-700 truncate">Dibatalkan (Hari Ini / Total)</p>
                     <p class="text-sm sm:text-lg font-black text-rose-900 truncate">{{ dashboardStats.batal }} / {{ dashboardStats.batalTotal }} Pesanan</p>
+                    <p class="text-[0.5625rem] sm:text-[0.625rem] text-rose-700/80 font-semibold truncate">Dikecualikan dari omzet & piutang</p>
                 </div>
                 <div class="w-8 h-8 sm:w-10 sm:h-10 rounded-xl bg-rose-100 text-rose-700 flex items-center justify-center shrink-0">
                     <i class="ph-bold ph-prohibit text-lg"></i>
                 </div>
             </div>
+        </div>
+
+        <!-- INDIKATOR KELENGKAPAN PERIODE / ANTREAN -->
+        <div v-if="store.isLoadingPeriodCoverage || store.pendingSyncCount > 0 || store.periodCoverageNotice" class="mb-4 px-4 py-2.5 rounded-2xl bg-slate-100 border border-slate-200 text-slate-700 flex flex-wrap items-center justify-between gap-2 text-xs font-bold shrink-0">
+            <div class="flex items-center gap-2 min-w-0">
+                <i v-if="store.isLoadingPeriodCoverage" class="ph-bold ph-spinner animate-spin text-teal-600 text-base shrink-0"></i>
+                <i v-else class="ph-bold ph-info text-sky-600 text-base shrink-0"></i>
+                <span class="truncate">
+                    <template v-if="store.isLoadingPeriodCoverage">Melengkapi seluruh transaksi pada periode terpilih...</template>
+                    <template v-else-if="store.pendingSyncCount > 0">{{ store.pendingSyncCount }} transaksi lokal menunggu sinkronisasi ke server</template>
+                    <template v-else>{{ store.periodCoverageNotice }}</template>
+                </span>
+            </div>
+            <button v-if="store.pendingSyncCount > 0 && !store.isLoadingPeriodCoverage" @click="store.flushSyncQueue(true)" :disabled="store.isFlushingSyncQueue" class="px-3 py-1 rounded-xl bg-amber-600 hover:bg-amber-700 text-white font-bold text-[11px] shrink-0 active:scale-95 transition disabled:opacity-60">
+                {{ store.isFlushingSyncQueue ? 'Menyinkronkan...' : 'Sinkronkan sekarang' }}
+            </button>
         </div>
 
         <!-- NEW SECTION: LAPORAN LAUNDRY MASUK (KG) & PENDAPATAN -->
@@ -373,7 +430,7 @@ const formatWaktu = (val) => {
                             <div class="bg-gradient-to-br from-emerald-500 to-teal-600 p-2.5 sm:p-4 px-3 sm:px-5 rounded-xl sm:rounded-2xl shadow-md shadow-emerald-500/20 text-white flex items-center justify-between group-hover:shadow-lg transition-shadow">
                                 <div class="overflow-hidden w-full mr-2 sm:mr-3">
                                     <p class="text-[0.625rem] sm:text-[0.6875rem] font-black uppercase tracking-wider text-emerald-100 mb-0.5 sm:mb-1 flex items-center gap-1 sm:gap-1.5">
-                                        <i class="ph-bold ph-wallet text-xs sm:text-sm text-white"></i> Omzet Lunas
+                                        <i class="ph-bold ph-wallet text-xs sm:text-sm text-white"></i> Omzet Lunas (Hanya Lunas)
                                     </p>
                                     <div class="text-lg sm:text-2xl lg:text-3xl font-black truncate text-white tracking-tight leading-tight">
                                         {{ formatRupiah(laporanKg.harian.pendapatan) }}
@@ -391,6 +448,9 @@ const formatWaktu = (val) => {
                         <span class="flex items-center gap-1 sm:gap-1.5 bg-slate-50 px-2 sm:px-2.5 py-1 sm:py-1.5 rounded-lg sm:rounded-xl border border-slate-100 text-slate-700">
                             <i class="ph-fill ph-receipt text-emerald-500 text-xs sm:text-sm"></i>
                             Volume: <strong class="text-slate-900 font-black">{{ laporanKg.harian.trx }} Pesanan</strong>
+                        </span>
+                        <span v-if="laporanKg.harian.dpMasuk > 0" class="text-[0.625rem] sm:text-[0.7rem] bg-sky-50 text-sky-800 font-black px-2 sm:px-2.5 py-0.5 sm:py-1 rounded-lg sm:rounded-xl border border-sky-200/80">
+                            DP Masuk: {{ formatRupiah(laporanKg.harian.dpMasuk) }}
                         </span>
                         <span class="text-[0.625rem] sm:text-[0.7rem] bg-amber-50 text-amber-800 font-black px-2 sm:px-2.5 py-0.5 sm:py-1 rounded-lg sm:rounded-xl border border-amber-200/80">
                             Piutang: {{ formatRupiah(laporanKg.harian.piutang) }}
@@ -441,7 +501,7 @@ const formatWaktu = (val) => {
                             <div class="bg-gradient-to-br from-blue-500 to-cyan-600 p-2.5 sm:p-4 px-3 sm:px-5 rounded-xl sm:rounded-2xl shadow-md shadow-blue-500/20 text-white flex items-center justify-between group-hover:shadow-lg transition-shadow">
                                 <div class="overflow-hidden w-full mr-2 sm:mr-3">
                                     <p class="text-[0.625rem] sm:text-[0.6875rem] font-black uppercase tracking-wider text-blue-100 mb-0.5 sm:mb-1 flex items-center gap-1 sm:gap-1.5">
-                                        <i class="ph-bold ph-wallet text-xs sm:text-sm text-white"></i> Omzet Lunas
+                                        <i class="ph-bold ph-wallet text-xs sm:text-sm text-white"></i> Omzet Lunas (Hanya Lunas)
                                     </p>
                                     <div class="text-lg sm:text-2xl lg:text-3xl font-black truncate text-white tracking-tight leading-tight">
                                         {{ formatRupiah(laporanKg.mingguan.pendapatan) }}
@@ -459,6 +519,9 @@ const formatWaktu = (val) => {
                         <span class="flex items-center gap-1 sm:gap-1.5 bg-slate-50 px-2 sm:px-2.5 py-1 sm:py-1.5 rounded-lg sm:rounded-xl border border-slate-100 text-slate-700">
                             <i class="ph-fill ph-receipt text-blue-500 text-xs sm:text-sm"></i>
                             Volume: <strong class="text-slate-900 font-black">{{ laporanKg.mingguan.trx }} Pesanan</strong>
+                        </span>
+                        <span v-if="laporanKg.mingguan.dpMasuk > 0" class="text-[0.625rem] sm:text-[0.7rem] bg-sky-50 text-sky-800 font-black px-2 sm:px-2.5 py-0.5 sm:py-1 rounded-lg sm:rounded-xl border border-sky-200/80">
+                            DP Masuk: {{ formatRupiah(laporanKg.mingguan.dpMasuk) }}
                         </span>
                         <span class="text-[0.625rem] sm:text-[0.7rem] bg-amber-50 text-amber-800 font-black px-2 sm:px-2.5 py-0.5 sm:py-1 rounded-lg sm:rounded-xl border border-amber-200/80">
                             Piutang: {{ formatRupiah(laporanKg.mingguan.piutang) }}
@@ -516,7 +579,7 @@ const formatWaktu = (val) => {
                             <div class="bg-gradient-to-br from-purple-600 to-indigo-600 p-2.5 sm:p-4 px-3 sm:px-5 rounded-xl sm:rounded-2xl shadow-md shadow-purple-500/20 text-white flex items-center justify-between group-hover:shadow-lg transition-shadow">
                                 <div class="overflow-hidden w-full mr-2 sm:mr-3">
                                     <p class="text-[0.625rem] sm:text-[0.6875rem] font-black uppercase tracking-wider text-purple-100 mb-0.5 sm:mb-1 flex items-center gap-1 sm:gap-1.5">
-                                        <i class="ph-bold ph-wallet text-xs sm:text-sm text-white"></i> Omzet Lunas
+                                        <i class="ph-bold ph-wallet text-xs sm:text-sm text-white"></i> Omzet Lunas (Hanya Lunas)
                                     </p>
                                     <div class="text-lg sm:text-2xl lg:text-3xl font-black truncate text-white tracking-tight leading-tight">
                                         {{ formatRupiah(laporanKg.bulanan.pendapatan) }}
@@ -534,6 +597,9 @@ const formatWaktu = (val) => {
                         <span class="flex items-center gap-1 sm:gap-1.5 bg-slate-50 px-2 sm:px-2.5 py-1 sm:py-1.5 rounded-lg sm:rounded-xl border border-slate-100 text-slate-700">
                             <i class="ph-fill ph-receipt text-purple-500 text-xs sm:text-sm"></i>
                             Volume: <strong class="text-slate-900 font-black">{{ laporanKg.bulanan.trx }} Pesanan</strong>
+                        </span>
+                        <span v-if="laporanKg.bulanan.dpMasuk > 0" class="text-[0.625rem] sm:text-[0.7rem] bg-sky-50 text-sky-800 font-black px-2 sm:px-2.5 py-0.5 sm:py-1 rounded-lg sm:rounded-xl border border-sky-200/80">
+                            DP Masuk: {{ formatRupiah(laporanKg.bulanan.dpMasuk) }}
                         </span>
                         <span class="text-[0.625rem] sm:text-[0.7rem] bg-amber-50 text-amber-800 font-black px-2 sm:px-2.5 py-0.5 sm:py-1 rounded-lg sm:rounded-xl border border-amber-200/80">
                             Piutang: {{ formatRupiah(laporanKg.bulanan.piutang) }}

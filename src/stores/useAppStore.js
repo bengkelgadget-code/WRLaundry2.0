@@ -10,16 +10,130 @@ import {
     update,
     query,
     orderByKey,
+    orderByChild,
+    startAt,
+    endAt,
+    endBefore,
+    equalTo,
     limitToLast,
     onChildAdded,
     onChildChanged,
     onChildRemoved,
-    runTransaction
+    runTransaction,
+    goOnline
 } from 'firebase/database';
 
 export const PAYMENT_STATUSES = ['Belum Lunas', 'Lunas', 'DP', 'Potong Kuota'];
 export const TX_STATUSES = ['Proses', 'Selesai', 'Diambil', 'Batal'];
 export const PAYMENT_METHODS = ['', 'Cash', 'Transfer', 'QRIS'];
+
+const TX_LEGACY_PREFIX_END = 'TX-1790\uf8ff';
+const TX_MODERN_PREFIX_START = 'TX-1791';
+
+export const parseWaktuMasukDate = (dateStr) => {
+    if (!dateStr) return null;
+    const raw = String(dateStr).trim();
+    if (!raw) return null;
+
+    // 1. Format Indonesia DD/MM/YYYY[, HH.mm.ss] atau DD-MM-YYYY atau DD.MM.YYYY
+    const dmyMatch = raw.match(
+        /^(\d{1,2})[\/.-](\d{1,2})[\/.-](\d{4})(?:[,\sT]+(\d{1,2})[.:](\d{1,2})(?:[.:](\d{1,2}))?)?/
+    );
+    if (dmyMatch) {
+        const day = parseInt(dmyMatch[1], 10);
+        const month = parseInt(dmyMatch[2], 10) - 1;
+        const year = parseInt(dmyMatch[3], 10);
+        const hour = dmyMatch[4] !== undefined ? parseInt(dmyMatch[4], 10) : 0;
+        const minute = dmyMatch[5] !== undefined ? parseInt(dmyMatch[5], 10) : 0;
+        const second = dmyMatch[6] !== undefined ? parseInt(dmyMatch[6], 10) : 0;
+        const dt = new Date(year, month, day, hour, minute, second);
+        if (
+            !Number.isNaN(dt.getTime()) &&
+            dt.getFullYear() === year &&
+            dt.getMonth() === month &&
+            dt.getDate() === day
+        ) {
+            return dt;
+        }
+    }
+
+    // 2. Format ISO YYYY-MM-DD (parsing lokal jika tanpa zona waktu agar tidak bergeser hari)
+    const ymdMatch = raw.match(
+        /^(\d{4})-(\d{1,2})-(\d{1,2})(?:[T\s](\d{1,2}):(\d{1,2})(?::(\d{1,2}))?)?(.*)$/
+    );
+    if (ymdMatch) {
+        const tail = (ymdMatch[7] || '').trim();
+        if (tail && (tail.startsWith('Z') || tail.startsWith('+') || tail.startsWith('-') || tail.startsWith('.'))) {
+            const isoDt = new Date(raw);
+            if (!Number.isNaN(isoDt.getTime())) return isoDt;
+        }
+        const year = parseInt(ymdMatch[1], 10);
+        const month = parseInt(ymdMatch[2], 10) - 1;
+        const day = parseInt(ymdMatch[3], 10);
+        const hour = ymdMatch[4] !== undefined ? parseInt(ymdMatch[4], 10) : 0;
+        const minute = ymdMatch[5] !== undefined ? parseInt(ymdMatch[5], 10) : 0;
+        const second = ymdMatch[6] !== undefined ? parseInt(ymdMatch[6], 10) : 0;
+        const dt = new Date(year, month, day, hour, minute, second);
+        if (
+            !Number.isNaN(dt.getTime()) &&
+            dt.getFullYear() === year &&
+            dt.getMonth() === month &&
+            dt.getDate() === day
+        ) {
+            return dt;
+        }
+    }
+
+    const fallback = new Date(raw);
+    return Number.isNaN(fallback.getTime()) ? null : fallback;
+};
+
+export const parseWaktuMasukMs = (dateStr) => {
+    const d = parseWaktuMasukDate(dateStr);
+    return d ? d.getTime() : 0;
+};
+
+export const extractNumericPartFromId = (idVal) => {
+    const raw = String(idVal || '');
+    const parts = raw.split('-');
+    if (parts.length >= 2) {
+        const primary = parseInt(parts[1].replace(/[^0-9]/g, ''), 10);
+        if (!Number.isNaN(primary)) return primary;
+    }
+    return parseInt(raw.replace(/[^0-9]/g, ''), 10) || 0;
+};
+
+export const getProduksiSortTimestampMs = (tx) => {
+    const waktuMs = parseWaktuMasukMs(tx?.['Waktu Masuk']);
+    if (waktuMs > 0) return waktuMs;
+
+    // Fallback ke timestamp di dalam ID (mis. TX-17968...-AbCd) jika tanggal kosong/rusak
+    const numId = extractNumericPartFromId(tx?.['ID']);
+    if (numId >= 1000000000000) return numId;
+    if (numId >= 1000000000) return numId * 1000;
+    return numId;
+};
+
+export const sortProduksiListByWaktuDesc = (arr) => {
+    if (!Array.isArray(arr)) return arr;
+    return [...arr].sort((a, b) => {
+        const timeDiff = getProduksiSortTimestampMs(b) - getProduksiSortTimestampMs(a);
+        if (timeDiff !== 0) return timeDiff;
+        const idDiff = extractNumericPartFromId(b?.['ID']) - extractNumericPartFromId(a?.['ID']);
+        if (idDiff !== 0) return idDiff;
+        return String(b?.['ID'] || '').localeCompare(String(a?.['ID'] || ''));
+    });
+};
+
+export const isProduksiRecordShape = (item) => Boolean(
+    item &&
+    typeof item === 'object' &&
+    (
+        item['Waktu Masuk'] !== undefined ||
+        item['No Nota'] !== undefined ||
+        String(item.ID || '').startsWith('TX-')
+    )
+);
 import {
     getAuth,
     onAuthStateChanged,
@@ -54,6 +168,7 @@ const WRITE_TIMEOUT_MS = 8000;
 const USERS_CHECK_TIMEOUT_MS = 6000;
 const DEFAULT_PRODUKSI_LIMIT = 100;
 const PRODUKSI_STEP_SIZE = 200;
+const MAX_PERIOD_COVERAGE_BATCHES = 10;
 const MASTER_COLLECTION_KEYS = ['pelanggan', 'waktu', 'kiloan', 'satuan', 'pewangi', 'member', 'users'];
 
 let authStateUnsubscribe = null;
@@ -62,10 +177,18 @@ let appDataListenerUnsubscribe = null;
 let masterListenersUnsubs = [];
 let produksiListenersUnsubs = [];
 let inFlightInitialPromise = null;
+let inFlightSoftRefreshPromise = null;
+let inFlightCoveragePromise = null;
 let cacheSaveTimer = null;
 let syncQueueTimer = null;
 let networkListenersBound = false;
 let lastGeneratedTs = 0;
+let produksiCursor = {
+    mainOldestKey: '',
+    mainHasMore: false,
+    legacyOldestKey: '',
+    legacyHasMore: false
+};
 
 const loadStoredSyncQueue = () => {
     if (typeof localStorage === 'undefined') return [];
@@ -109,6 +232,8 @@ export const useAppStore = defineStore('appData', {
     hasFreshSync: false,
     hasMoreProduksi: false,
     isLoadingMoreProduksi: false,
+    isLoadingPeriodCoverage: false,
+    periodCoverageNotice: '',
     produksiLimit: DEFAULT_PRODUKSI_LIMIT,
     dataError: '',
     currentUser: null, // For auth (never holds password)
@@ -190,17 +315,11 @@ export const useAppStore = defineStore('appData', {
     },
     sortDataByIdDesc(arr) {
         if (!arr || !Array.isArray(arr)) return arr;
-        const extractNumericId = (idVal) => {
-            const raw = String(idVal || '');
-            const parts = raw.split('-');
-            if (parts.length >= 2) {
-                const primary = parseInt(parts[1].replace(/[^0-9]/g, ''), 10);
-                if (!isNaN(primary)) return primary;
-            }
-            return parseInt(raw.replace(/[^0-9]/g, ''), 10) || 0;
-        };
+        if (arr.some(isProduksiRecordShape)) {
+            return sortProduksiListByWaktuDesc(arr);
+        }
         return [...arr].sort(function(a, b) {
-            return extractNumericId(b?.['ID']) - extractNumericId(a?.['ID']);
+            return extractNumericPartFromId(b?.['ID']) - extractNumericPartFromId(a?.['ID']);
         });
     },
     withTimeout(promise, ms, timeoutMessage) {
@@ -447,6 +566,96 @@ export const useAppStore = defineStore('appData', {
         this.cleanupMasterListeners();
         this.cleanupProduksiListeners();
     },
+    _computeEarliestValidDateMs(items) {
+        let minMs = Infinity;
+        for (const item of (items || [])) {
+            const ms = getProduksiSortTimestampMs(item);
+            // Abaikan ID sekuensial kecil (mis. TX-0700) yang tanggalnya kosong/rusak agar tidak menghentikan paginasi periode secara palsu
+            if (ms >= 1000000000000 && ms < minMs) {
+                minMs = ms;
+            }
+        }
+        return minMs;
+    },
+    _extractSnapshotEntries(snap) {
+        const entries = [];
+        if (snap && snap.exists()) {
+            snap.forEach((child) => {
+                const val = child.val();
+                if (val && typeof val === 'object') {
+                    const item = this.normalizeProduksiItem(val, child.key);
+                    if (item) entries.push([child.key, item]);
+                }
+            });
+        }
+        return entries;
+    },
+    mergeProduksiRecordsDiff(incomingItems, { pruneRanges = [] } = {}) {
+        const activeUid = auth.currentUser?.uid || this.firebaseUser?.uid || '';
+        const pendingOps = (this.syncQueue || []).filter(op =>
+            op &&
+            op.sheet === 'Produksi' &&
+            op.recordId &&
+            (!activeUid || !op.uid || op.uid === activeUid)
+        );
+        const pendingByRecord = new Map();
+        const deletedPendingIds = new Set();
+        for (const op of pendingOps) {
+            if (op.type === 'delete') {
+                deletedPendingIds.add(op.recordId);
+            } else if ((op.type === 'save' || op.type === 'update') && op.payload) {
+                const list = pendingByRecord.get(op.recordId) || [];
+                list.push(op);
+                pendingByRecord.set(op.recordId, list);
+            }
+        }
+
+        const currentList = Array.isArray(this.appData.produksi) ? this.appData.produksi : [];
+        const map = new Map();
+        for (const rec of currentList) {
+            if (rec && rec.ID) map.set(rec.ID, rec);
+        }
+
+        let didChange = false;
+        const seenIncomingIds = new Set();
+
+        for (const rawItem of (incomingItems || [])) {
+            if (!rawItem || !rawItem.ID) continue;
+            seenIncomingIds.add(rawItem.ID);
+            if (deletedPendingIds.has(rawItem.ID)) continue;
+
+            let resolved = { ...rawItem };
+            const opsForItem = pendingByRecord.get(rawItem.ID);
+            if (opsForItem) {
+                for (const op of opsForItem) {
+                    resolved = { ...resolved, ...op.payload, ID: rawItem.ID };
+                }
+            }
+
+            const existing = map.get(rawItem.ID);
+            if (!existing || JSON.stringify(existing) !== JSON.stringify(resolved)) {
+                map.set(rawItem.ID, resolved);
+                didChange = true;
+            }
+        }
+
+        // Hapus record yang benar-benar terhapus di server pada rentang slice yang baru diverifikasi
+        if (Array.isArray(pruneRanges) && pruneRanges.length > 0) {
+            for (const [id, rec] of map.entries()) {
+                if (!id || seenIncomingIds.has(id) || pendingByRecord.has(id) || deletedPendingIds.has(id)) continue;
+                const inAnyRange = pruneRanges.some(rng => rng && rng.minKey && rng.maxKey && id >= rng.minKey && id <= rng.maxKey);
+                if (inAnyRange) {
+                    map.delete(id);
+                    didChange = true;
+                }
+            }
+        }
+
+        if (didChange) {
+            this.appData.produksi = sortProduksiListByWaktuDesc(Array.from(map.values()));
+        }
+        return didChange;
+    },
     upsertProduksiRecord(item) {
         if (!item || !item.ID) return;
         const activeUid = auth.currentUser?.uid || this.firebaseUser?.uid || '';
@@ -468,11 +677,12 @@ export const useAppStore = defineStore('appData', {
         const list = Array.isArray(this.appData.produksi) ? [...this.appData.produksi] : [];
         const idx = list.findIndex(r => r && r.ID === item.ID);
         if (idx !== -1) {
+            if (JSON.stringify(list[idx]) === JSON.stringify(resolvedItem)) return;
             list[idx] = resolvedItem;
         } else {
             list.push(resolvedItem);
         }
-        this.appData.produksi = this.sortDataByIdDesc(list);
+        this.appData.produksi = sortProduksiListByWaktuDesc(list);
     },
     removeProduksiRecord(fbKey, id) {
         const targetId = id || fbKey;
@@ -533,111 +743,160 @@ export const useAppStore = defineStore('appData', {
     },
     attachProduksiListenerAndWait(targetLimit = DEFAULT_PRODUKSI_LIMIT) {
         this.cleanupProduksiListeners();
+        produksiCursor = {
+            mainOldestKey: '',
+            mainHasMore: false,
+            mainEarliestMs: Infinity,
+            legacyOldestKey: '',
+            legacyHasMore: false,
+            legacyEarliestMs: Infinity
+        };
 
-        const prodQuery = query(
+        const mainQuery = query(
             ref(database, 'appData/produksi'),
             orderByKey(),
             limitToLast(targetLimit + 1)
         );
+        const legacyQuery = query(
+            ref(database, 'appData/produksi'),
+            orderByKey(),
+            startAt('TX-0'),
+            endAt(TX_LEGACY_PREFIX_END),
+            limitToLast(targetLimit + 1)
+        );
+        const prosesQuery = query(
+            ref(database, 'appData/produksi'),
+            orderByChild('Status'),
+            equalTo('Proses'),
+            limitToLast(200)
+        );
 
-        let initialSeeded = false;
-        let settled = false;
+        const watchStreamQuery = (targetQuery, { required = true, handleRemove = true } = {}) => {
+            let initialSeeded = false;
+            let settled = false;
 
-        const seedPromise = new Promise((resolve, reject) => {
-            const unsubValue = onValue(
-                prodQuery,
-                (snapshot) => {
-                    if (initialSeeded) return;
-                    initialSeeded = true;
+            const promise = new Promise((resolve, reject) => {
+                const unsubValue = onValue(
+                    targetQuery,
+                    (snapshot) => {
+                        if (initialSeeded) return;
+                        initialSeeded = true;
 
-                    const entries = [];
-                    if (snapshot.exists()) {
-                        snapshot.forEach((child) => {
-                            const val = child.val();
-                            if (val && typeof val === 'object') {
-                                entries.push([child.key, val]);
-                            }
+                        const entries = this._extractSnapshotEntries(snapshot);
+
+                        // Lepas listener full-list segera setelah muat awal; perubahan berikutnya ditangani per-record via onChild*
+                        queueMicrotask(() => {
+                            try {
+                                unsubValue();
+                            } catch (_) {}
                         });
+
+                        if (!settled) {
+                            settled = true;
+                            resolve(entries);
+                        }
+                    },
+                    (err) => {
+                        console.warn('Realtime listener error (produksi):', err?.message || err);
+                        if (!settled) {
+                            settled = true;
+                            if (required) reject(err);
+                            else resolve([]);
+                        } else {
+                            this.isDataStale = true;
+                        }
                     }
+                );
+                produksiListenersUnsubs.push(unsubValue);
 
-                    const hasMore = entries.length > targetLimit;
-                    const sliced = hasMore ? entries.slice(entries.length - targetLimit) : entries;
-                    const normalized = sliced
-                        .map(([fbKey, val]) => this.normalizeProduksiItem(val, fbKey))
-                        .filter(Boolean);
+                const handleChildError = (err) => {
+                    console.warn('Child listener error (produksi):', err?.message || err);
+                    if (required) this.isDataStale = true;
+                };
 
-                    this.appData.produksi = this.sortDataByIdDesc(normalized);
-                    this.hasMoreProduksi = hasMore;
+                const unsubAdded = onChildAdded(
+                    targetQuery,
+                    (childSnap) => {
+                        if (!initialSeeded) return;
+                        const item = this.normalizeProduksiItem(childSnap.val(), childSnap.key);
+                        if (!item) return;
+                        this.upsertProduksiRecord(item);
+                        this.scheduleCacheSave();
+                    },
+                    handleChildError
+                );
 
-                    // Lepas listener full-list segera setelah muat awal; perubahan berikutnya ditangani per-record via onChild*
-                    queueMicrotask(() => {
-                        try {
-                            unsubValue();
-                        } catch (_) {}
-                    });
+                const unsubChanged = onChildChanged(
+                    targetQuery,
+                    (childSnap) => {
+                        if (!initialSeeded) return;
+                        const item = this.normalizeProduksiItem(childSnap.val(), childSnap.key);
+                        if (!item) return;
+                        this.upsertProduksiRecord(item);
+                        this.scheduleCacheSave();
+                    },
+                    handleChildError
+                );
 
-                    if (!settled) {
-                        settled = true;
-                        resolve();
-                    }
-                },
-                (err) => {
-                    console.warn('Realtime listener error (produksi):', err?.message || err);
-                    if (!settled) {
-                        settled = true;
-                        reject(err);
-                    } else {
-                        this.isDataStale = true;
-                    }
+                produksiListenersUnsubs.push(unsubAdded, unsubChanged);
+
+                if (handleRemove) {
+                    const unsubRemoved = onChildRemoved(
+                        targetQuery,
+                        (childSnap) => {
+                            if (!initialSeeded) return;
+                            const val = childSnap.val();
+                            this.removeProduksiRecord(childSnap.key, val?.ID);
+                            this.scheduleCacheSave();
+                        },
+                        handleChildError
+                    );
+                    produksiListenersUnsubs.push(unsubRemoved);
                 }
-            );
-            produksiListenersUnsubs.push(unsubValue);
+            });
 
-            const handleChildError = (err) => {
-                console.warn('Child listener error (produksi):', err?.message || err);
-                this.isDataStale = true;
+            return promise;
+        };
+
+        const seedAllPromise = Promise.all([
+            watchStreamQuery(mainQuery, { required: true, handleRemove: true }),
+            watchStreamQuery(legacyQuery, { required: true, handleRemove: true }),
+            watchStreamQuery(prosesQuery, { required: false, handleRemove: false })
+        ]).then(([mainEntries, legacyEntries, prosesEntries]) => {
+            const mainHasMoreRaw = mainEntries.length > targetLimit;
+            const mainSliced = mainHasMoreRaw ? mainEntries.slice(mainEntries.length - targetLimit) : mainEntries;
+            const mainOldestKey = mainSliced.length > 0 ? mainSliced[0][0] : '';
+            // Bila query tail terbaru sudah menjangkau key < TX-1791, berarti semua key modern TX-1791+ sudah termuat penuh
+            const mainHasMore = Boolean(mainHasMoreRaw && mainOldestKey >= TX_MODERN_PREFIX_START);
+
+            const legacyHasMore = legacyEntries.length > targetLimit;
+            const legacySliced = legacyHasMore ? legacyEntries.slice(legacyEntries.length - targetLimit) : legacyEntries;
+            const legacyOldestKey = legacySliced.length > 0 ? legacySliced[0][0] : '';
+
+            const mainItems = mainSliced.map(([, item]) => item);
+            const legacyItems = legacySliced.map(([, item]) => item);
+            const prosesItems = prosesEntries.map(([, item]) => item);
+
+            produksiCursor = {
+                mainOldestKey,
+                mainHasMore,
+                mainEarliestMs: this._computeEarliestValidDateMs(mainItems),
+                legacyOldestKey,
+                legacyHasMore,
+                legacyEarliestMs: this._computeEarliestValidDateMs(legacyItems)
             };
 
-            const unsubAdded = onChildAdded(
-                prodQuery,
-                (childSnap) => {
-                    if (!initialSeeded) return;
-                    const item = this.normalizeProduksiItem(childSnap.val(), childSnap.key);
-                    if (!item) return;
-                    this.upsertProduksiRecord(item);
-                    this.scheduleCacheSave();
-                },
-                handleChildError
-            );
+            const dedupMap = new Map();
+            for (const item of [...mainItems, ...legacyItems, ...prosesItems]) {
+                if (item && item.ID) dedupMap.set(item.ID, item);
+            }
 
-            const unsubChanged = onChildChanged(
-                prodQuery,
-                (childSnap) => {
-                    if (!initialSeeded) return;
-                    const item = this.normalizeProduksiItem(childSnap.val(), childSnap.key);
-                    if (!item) return;
-                    this.upsertProduksiRecord(item);
-                    this.scheduleCacheSave();
-                },
-                handleChildError
-            );
-
-            const unsubRemoved = onChildRemoved(
-                prodQuery,
-                (childSnap) => {
-                    if (!initialSeeded) return;
-                    const val = childSnap.val();
-                    this.removeProduksiRecord(childSnap.key, val?.ID);
-                    this.scheduleCacheSave();
-                },
-                handleChildError
-            );
-
-            produksiListenersUnsubs.push(unsubAdded, unsubChanged, unsubRemoved);
+            this.appData.produksi = sortProduksiListByWaktuDesc(Array.from(dedupMap.values()));
+            this.hasMoreProduksi = Boolean(produksiCursor.mainHasMore || produksiCursor.legacyHasMore);
         });
 
         return this.withTimeout(
-            seedPromise,
+            seedAllPromise,
             FIREBASE_TIMEOUT_MS,
             'Memuat transaksi ke Firebase habis waktu (timeout 15 detik). Periksa jaringan Anda lalu coba lagi.'
         );
@@ -743,12 +1002,178 @@ export const useAppStore = defineStore('appData', {
         if (!fbUser) return;
         return this.syncFromFirebase({ force: true });
     },
+    async _fetchProduksiBackwardChunk(streamType, batchSize = PRODUKSI_STEP_SIZE) {
+        if (streamType === 'modern') {
+            if (!produksiCursor.mainHasMore || !produksiCursor.mainOldestKey || produksiCursor.mainOldestKey < TX_MODERN_PREFIX_START) {
+                produksiCursor.mainHasMore = false;
+                return [];
+            }
+            const chunkQuery = query(
+                ref(database, 'appData/produksi'),
+                orderByKey(),
+                startAt(TX_MODERN_PREFIX_START),
+                endBefore(produksiCursor.mainOldestKey),
+                limitToLast(batchSize + 1)
+            );
+            const snap = await this.withTimeout(
+                get(chunkQuery),
+                FIREBASE_TIMEOUT_MS,
+                'Timeout memuat riwayat transaksi lebih lama.'
+            );
+            const entries = this._extractSnapshotEntries(snap);
+            const hasMoreRaw = entries.length > batchSize;
+            const sliced = hasMoreRaw ? entries.slice(entries.length - batchSize) : entries;
+            if (sliced.length > 0) {
+                produksiCursor.mainOldestKey = sliced[0][0];
+            }
+            produksiCursor.mainHasMore = Boolean(hasMoreRaw && sliced.length > 0 && produksiCursor.mainOldestKey >= TX_MODERN_PREFIX_START);
+            const items = sliced.map(([, item]) => item);
+            const chunkMinMs = this._computeEarliestValidDateMs(items);
+            if (chunkMinMs < produksiCursor.mainEarliestMs) {
+                produksiCursor.mainEarliestMs = chunkMinMs;
+            }
+            return items;
+        }
+
+        if (streamType === 'legacy') {
+            if (!produksiCursor.legacyHasMore || !produksiCursor.legacyOldestKey) {
+                produksiCursor.legacyHasMore = false;
+                return [];
+            }
+            const chunkQuery = query(
+                ref(database, 'appData/produksi'),
+                orderByKey(),
+                startAt('TX-0'),
+                endBefore(produksiCursor.legacyOldestKey),
+                limitToLast(batchSize + 1)
+            );
+            const snap = await this.withTimeout(
+                get(chunkQuery),
+                FIREBASE_TIMEOUT_MS,
+                'Timeout memuat riwayat transaksi lama.'
+            );
+            const entries = this._extractSnapshotEntries(snap);
+            const hasMore = entries.length > batchSize;
+            const sliced = hasMore ? entries.slice(entries.length - batchSize) : entries;
+            if (sliced.length > 0) {
+                produksiCursor.legacyOldestKey = sliced[0][0];
+            }
+            produksiCursor.legacyHasMore = Boolean(hasMore && sliced.length > 0);
+            const items = sliced.map(([, item]) => item);
+            const chunkMinMs = this._computeEarliestValidDateMs(items);
+            if (chunkMinMs < produksiCursor.legacyEarliestMs) {
+                produksiCursor.legacyEarliestMs = chunkMinMs;
+            }
+            return items;
+        }
+
+        return [];
+    },
+    isRangeCoveredByCursor(minDateMs) {
+        if (!minDateMs || Number.isNaN(minDateMs)) return true;
+        const mainNeedsMore = Boolean(
+            produksiCursor.mainHasMore &&
+            produksiCursor.mainOldestKey >= TX_MODERN_PREFIX_START &&
+            produksiCursor.mainEarliestMs >= minDateMs
+        );
+        const legacyNeedsMore = Boolean(
+            produksiCursor.legacyHasMore &&
+            produksiCursor.legacyOldestKey &&
+            produksiCursor.legacyEarliestMs >= minDateMs
+        );
+        return !mainNeedsMore && !legacyNeedsMore;
+    },
+    async ensureProduksiCoveredSince(minDateMs) {
+        if (!minDateMs || Number.isNaN(minDateMs)) return true;
+        if (typeof navigator !== 'undefined' && navigator.onLine === false) return false;
+        const fbUser = auth.currentUser || this.firebaseUser;
+        if (!fbUser) return false;
+
+        if (inFlightCoveragePromise) {
+            return await inFlightCoveragePromise;
+        }
+
+        const runCoverage = async () => {
+            if (inFlightInitialPromise) {
+                try {
+                    await inFlightInitialPromise;
+                } catch (_) {}
+            }
+
+            if (!this.hasFreshSync && !produksiCursor.mainOldestKey && !produksiCursor.legacyOldestKey) {
+                return false;
+            }
+            if (this.isRangeCoveredByCursor(minDateMs)) {
+                return true;
+            }
+
+            this.isLoadingPeriodCoverage = true;
+            this.periodCoverageNotice = '';
+            let batches = 0;
+            let loadedAny = false;
+
+            try {
+                while (!this.isRangeCoveredByCursor(minDateMs) && batches < MAX_PERIOD_COVERAGE_BATCHES) {
+                    if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+                        break;
+                    }
+                    const tasks = [];
+                    if (
+                        produksiCursor.mainHasMore &&
+                        produksiCursor.mainOldestKey >= TX_MODERN_PREFIX_START &&
+                        produksiCursor.mainEarliestMs >= minDateMs
+                    ) {
+                        tasks.push(this._fetchProduksiBackwardChunk('modern', PRODUKSI_STEP_SIZE));
+                    }
+                    if (
+                        produksiCursor.legacyHasMore &&
+                        produksiCursor.legacyOldestKey &&
+                        produksiCursor.legacyEarliestMs >= minDateMs
+                    ) {
+                        tasks.push(this._fetchProduksiBackwardChunk('legacy', PRODUKSI_STEP_SIZE));
+                    }
+                    if (tasks.length === 0) break;
+
+                    const results = await Promise.all(tasks);
+                    const flatItems = results.flat();
+                    batches++;
+
+                    if (flatItems.length === 0) break;
+
+                    const changed = this.mergeProduksiRecordsDiff(flatItems);
+                    if (changed) loadedAny = true;
+                    this.produksiLimit += PRODUKSI_STEP_SIZE;
+                    this.hasMoreProduksi = Boolean(produksiCursor.mainHasMore || produksiCursor.legacyHasMore);
+                }
+
+                if (loadedAny) {
+                    this.applyPendingSyncQueueToAppData();
+                    this.appData.produksi = sortProduksiListByWaktuDesc(this.appData.produksi);
+                    this.scheduleCacheSave();
+                }
+
+                if (!this.isRangeCoveredByCursor(minDateMs) && this.hasMoreProduksi) {
+                    this.periodCoverageNotice = 'Sebagian periode sangat lama dibatasi demi performa; gunakan "Muat +200" jika perlu lebih lama lagi.';
+                }
+                return this.isRangeCoveredByCursor(minDateMs);
+            } catch (err) {
+                console.warn('Gagal melengkapi data periode Dashboard:', err);
+                return false;
+            } finally {
+                this.isLoadingPeriodCoverage = false;
+                inFlightCoveragePromise = null;
+            }
+        };
+
+        inFlightCoveragePromise = runCoverage();
+        return await inFlightCoveragePromise;
+    },
     async loadMoreProduksi() {
         if (this.isLoadingMoreProduksi || !this.hasMoreProduksi) return;
         const fbUser = auth.currentUser || (await this.waitForAuthReady());
         if (!fbUser) return;
 
-        if (typeof navigator !== 'undefined' && !navigator.onLine) {
+        if (typeof navigator !== 'undefined' && navigator.onLine === false) {
             this.isOffline = true;
             this.isDataStale = true;
             this.dataError = 'Sedang offline. Hubungkan ke internet untuk memuat transaksi lebih lama.';
@@ -760,8 +1185,32 @@ export const useAppStore = defineStore('appData', {
         this.isLoadingMoreProduksi = true;
         this.dataError = '';
         try {
-            await this.attachProduksiListenerAndWait(nextLimit);
+            const hasActiveCursor = Boolean(
+                (produksiCursor.mainHasMore && produksiCursor.mainOldestKey) ||
+                (produksiCursor.legacyHasMore && produksiCursor.legacyOldestKey)
+            );
+
+            if (hasActiveCursor) {
+                const tasks = [];
+                if (produksiCursor.mainHasMore && produksiCursor.mainOldestKey >= TX_MODERN_PREFIX_START) {
+                    tasks.push(this._fetchProduksiBackwardChunk('modern', PRODUKSI_STEP_SIZE));
+                }
+                if (produksiCursor.legacyHasMore && produksiCursor.legacyOldestKey) {
+                    tasks.push(this._fetchProduksiBackwardChunk('legacy', PRODUKSI_STEP_SIZE));
+                }
+                const results = await Promise.all(tasks);
+                const fetched = results.flat();
+                if (fetched.length > 0) {
+                    this.mergeProduksiRecordsDiff(fetched);
+                }
+            } else {
+                await this.attachProduksiListenerAndWait(nextLimit);
+            }
+
+            this.applyPendingSyncQueueToAppData();
+            this.appData.produksi = sortProduksiListByWaktuDesc(this.appData.produksi);
             this.produksiLimit = nextLimit;
+            this.hasMoreProduksi = Boolean(produksiCursor.mainHasMore || produksiCursor.legacyHasMore);
             this.hasFreshSync = true;
             this.isUsingCache = false;
             this.isDataStale = false;
@@ -770,67 +1219,130 @@ export const useAppStore = defineStore('appData', {
             console.warn('Gagal memuat transaksi tambahan:', err);
             this.isDataStale = true;
             this.dataError = this.formatFirebaseDataError(err, 'Gagal memuat transaksi lebih lama.');
-            try {
-                await this.attachProduksiListenerAndWait(prevLimit);
-            } catch (_) {
-                this.cleanupProduksiListeners();
+            if (!produksiCursor.mainOldestKey && !produksiCursor.legacyOldestKey) {
+                try {
+                    await this.attachProduksiListenerAndWait(prevLimit);
+                    this.applyPendingSyncQueueToAppData();
+                } catch (_) {
+                    this.cleanupProduksiListeners();
+                }
             }
         } finally {
             this.isLoadingMoreProduksi = false;
         }
     },
     async softRefresh() {
-        this.initNetworkListeners();
-        const fbUser = await this.waitForAuthReady();
-        if (!fbUser) {
-            this.isLoading = false;
-            return;
+        if (inFlightSoftRefreshPromise) {
+            return await inFlightSoftRefreshPromise;
         }
 
-        if (typeof navigator !== 'undefined' && !navigator.onLine) {
-            this.isOffline = true;
-            this.isDataStale = true;
-            if (!this.hasLoadedAnyData) {
-                this.restoreFromLocalCache();
+        const runRefresh = async () => {
+            this.initNetworkListeners();
+            try {
+                const fbUser = await this.waitForAuthReady();
+                if (!fbUser) {
+                    this.isLoading = false;
+                    return;
+                }
+
+                if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+                    this.isOffline = true;
+                    this.isDataStale = true;
+                    if (!this.hasLoadedAnyData) {
+                        this.restoreFromLocalCache();
+                    }
+                    this.isLoading = false;
+                    return;
+                }
+
+                try {
+                    goOnline(database);
+                } catch (_) {}
+
+                if ((this.syncQueue || []).length > 0) {
+                    await this.flushSyncQueue(true);
+                }
+
+                const listenersReady =
+                    this.hasFreshSync &&
+                    !this.isDataStale &&
+                    masterListenersUnsubs.length > 0 &&
+                    produksiListenersUnsubs.length > 0;
+
+                if (!listenersReady) {
+                    await this.fetchInitialData({ force: true, background: this.hasLoadedAnyData });
+                    return;
+                }
+
+                // Listener aktif: verifikasi slice produksi terbaru + order Proses + pengaturan secara ringan
+                // dan hanya perbarui state/cache jika ada perubahan (tidak mengunduh ulang seluruh riwayat 700+ data)
+                this.isSyncing = true;
+                this.dataError = '';
+
+                const verifyLimit = DEFAULT_PRODUKSI_LIMIT;
+                const [pengSnap, mainSnap, legacySnap, prosesSnap] = await this.withTimeout(
+                    Promise.all([
+                        get(ref(database, 'appData/pengaturan')),
+                        get(query(ref(database, 'appData/produksi'), orderByKey(), limitToLast(verifyLimit))),
+                        get(query(ref(database, 'appData/produksi'), orderByKey(), startAt('TX-0'), endAt(TX_LEGACY_PREFIX_END), limitToLast(verifyLimit))),
+                        get(query(ref(database, 'appData/produksi'), orderByChild('Status'), equalTo('Proses'), limitToLast(200))).catch(() => null)
+                    ]),
+                    FIREBASE_TIMEOUT_MS,
+                    'Refresh data timeout (15 detik). Data tetap berasal dari cache/listener.'
+                );
+
+                if (pengSnap && pengSnap.exists()) {
+                    this.appData.pengaturan = pengSnap.val() || {};
+                }
+
+                const mainEntries = this._extractSnapshotEntries(mainSnap);
+                const legacyEntries = this._extractSnapshotEntries(legacySnap);
+                const prosesEntries = this._extractSnapshotEntries(prosesSnap);
+
+                const pruneRanges = [];
+                if (mainEntries.length > 0) {
+                    pruneRanges.push({
+                        minKey: mainEntries[0][0],
+                        maxKey: mainEntries[mainEntries.length - 1][0]
+                    });
+                }
+                if (legacyEntries.length > 0) {
+                    pruneRanges.push({
+                        minKey: legacyEntries[0][0],
+                        maxKey: legacyEntries[legacyEntries.length - 1][0]
+                    });
+                }
+
+                const mergedIncoming = [
+                    ...mainEntries.map(([, item]) => item),
+                    ...legacyEntries.map(([, item]) => item),
+                    ...prosesEntries.map(([, item]) => item)
+                ];
+
+                const didChange = this.mergeProduksiRecordsDiff(mergedIncoming, { pruneRanges });
+                if (didChange) {
+                    this.applyPendingSyncQueueToAppData();
+                    this.appData.produksi = sortProduksiListByWaktuDesc(this.appData.produksi);
+                    this.scheduleCacheSave();
+                }
+
+                this.isOffline = false;
+                this.isDataStale = false;
+                this.isUsingCache = false;
+                this.hasFreshSync = true;
+            } catch (err) {
+                console.warn('Refresh data gagal:', err);
+                this.isDataStale = true;
+                this.dataError = this.formatFirebaseDataError(err, 'Gagal memverifikasi pembaruan ke server.');
+            } finally {
+                this.isSyncing = false;
+                this.isLoading = false;
+                inFlightSoftRefreshPromise = null;
             }
-            this.isLoading = false;
-            return;
-        }
+        };
 
-        const listenersReady =
-            this.hasFreshSync &&
-            !this.isDataStale &&
-            masterListenersUnsubs.length > 0 &&
-            produksiListenersUnsubs.length > 0;
-
-        if (!listenersReady) {
-            return await this.fetchInitialData({ force: true, background: this.hasLoadedAnyData });
-        }
-
-        // Listener realtime sudah aktif & tersinkron: hindari unduh penuh ulang 7+ MB transaksi
-        this.isSyncing = true;
-        this.dataError = '';
-        try {
-            const snap = await this.withTimeout(
-                get(ref(database, 'appData/pengaturan')),
-                8000,
-                'Refresh ringan timeout (8 detik). Data tetap berasal dari cache/listener.'
-            );
-            if (snap.exists()) {
-                this.appData.pengaturan = snap.val() || {};
-            }
-            this.isOffline = false;
-            this.isDataStale = false;
-            this.isUsingCache = false;
-            this.hasFreshSync = true;
-            this.scheduleCacheSave();
-        } catch (err) {
-            console.warn('Refresh ringan gagal:', err);
-            this.isDataStale = true;
-            this.dataError = this.formatFirebaseDataError(err, 'Gagal memverifikasi pembaruan ke server.');
-        } finally {
-            this.isSyncing = false;
-        }
+        inFlightSoftRefreshPromise = runRefresh();
+        return await inFlightSoftRefreshPromise;
     },
     persistSyncQueue() {
         if (typeof localStorage === 'undefined') return true;
