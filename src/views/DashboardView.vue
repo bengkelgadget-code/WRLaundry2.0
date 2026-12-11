@@ -11,6 +11,34 @@ const formatYmdLocal = (d) => {
     return `${y}-${m}-${day}`;
 };
 
+const ID_MONTHS_SHORT = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'];
+const ID_MONTHS_LONG = ['Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni', 'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember'];
+
+const formatIdDateShort = (d) => {
+    const day = String(d.getDate()).padStart(2, '0');
+    const mon = ID_MONTHS_SHORT[d.getMonth()] || '';
+    return `${day} ${mon} ${d.getFullYear()}`;
+};
+
+const formatIdDateRangeShort = (startD, endD) => {
+    const sDay = String(startD.getDate()).padStart(2, '0');
+    const eDay = String(endD.getDate()).padStart(2, '0');
+    const sMon = ID_MONTHS_SHORT[startD.getMonth()] || '';
+    const eMon = ID_MONTHS_SHORT[endD.getMonth()] || '';
+    if (startD.getFullYear() === endD.getFullYear()) {
+        if (startD.getMonth() === endD.getMonth()) {
+            return `${sDay}\u2013${eDay} ${eMon} ${endD.getFullYear()}`;
+        }
+        return `${sDay} ${sMon}\u2013${eDay} ${eMon} ${endD.getFullYear()}`;
+    }
+    return `${sDay} ${sMon} ${startD.getFullYear()}\u2013${eDay} ${eMon} ${endD.getFullYear()}`;
+};
+
+const formatIdMonthYear = (year, monthIndex0) => {
+    const mon = ID_MONTHS_LONG[monthIndex0] || '';
+    return `${mon} ${year}`;
+};
+
 const parseYmdLocal = (ymdStr, fallbackDate = new Date()) => {
     if (ymdStr && /^\d{4}-\d{2}-\d{2}$/.test(ymdStr)) {
         const [y, m, d] = ymdStr.split('-').map(n => parseInt(n, 10));
@@ -182,8 +210,8 @@ const dashboardStats = computed(() => {
     });
 
     const isTodaySelected = formatYmdLocal(selDay) === formatYmdLocal(new Date());
-    const dateShort = selDay.toLocaleDateString('id-ID', { day: '2-digit', month: 'short', year: 'numeric' });
-    const periodLabel = isTodaySelected ? `Hari Ini • ${dateShort}` : dateShort;
+    const dateShort = formatIdDateShort(selDay);
+    const periodLabel = isTodaySelected ? `Hari Ini (${dateShort})` : dateShort;
 
     return { masuk, proses, selesai, batal, batalTotal, pendapatan, dpMasuk, piutang, total, dateShort, periodLabel, isTodaySelected };
 });
@@ -264,14 +292,13 @@ const laporanKg = computed(() => {
         }
     });
 
-    const formatShortDate = (d) => `${String(d.getDate()).padStart(2, '0')}/${String(d.getMonth() + 1).padStart(2, '0')}`;
     const isTodayDaily = formatYmdLocal(selDay) === formatYmdLocal(new Date());
-    const dailyLabel = isTodayDaily
-        ? `Hari Ini (${selDay.toLocaleDateString('id-ID', { day: '2-digit', month: 'short', year: 'numeric' })})`
-        : selDay.toLocaleDateString('id-ID', { day: '2-digit', month: 'short', year: 'numeric' });
-    const weekStartStr = formatShortDate(weekStart);
-    const weekEndStr = formatShortDate(weekEndDay);
-    const monthLabel = new Date(selY, selM - 1, 1).toLocaleDateString('id-ID', { month: 'long', year: 'numeric' });
+    const dailyDateStr = formatIdDateShort(selDay);
+    const dailyLabel = isTodayDaily ? `Hari Ini (${dailyDateStr})` : dailyDateStr;
+    const weekStartStr = formatIdDateShort(weekStart);
+    const weekEndStr = formatIdDateShort(weekEndDay);
+    const weekRangeStr = formatIdDateRangeShort(weekStart, weekEndDay);
+    const monthLabel = formatIdMonthYear(selY, selM - 1);
 
     return {
         harian: {
@@ -294,7 +321,7 @@ const laporanKg = computed(() => {
             batal: mingguan.batal,
             startDateStr: weekStartStr,
             endDateStr: weekEndStr,
-            periodLabel: `7 Hari (${weekStartStr} - ${weekEndStr})`
+            periodLabel: `7 Hari (${weekRangeStr})`
         },
         bulanan: {
             kg: Math.round(bulanan.kg * 10) / 10,
@@ -316,9 +343,9 @@ const kpiSummaryCards = computed(() => [
 ]);
 
 const getFinanceColumns = (stats) => [
-    { key: 'lunas', label: 'Lunas', desc: 'Pembayaran lunas', val: stats.pendapatan, dot: 'bg-success-600', card: 'bg-success-50 border-success-200', titleCls: 'text-success-700' },
-    { key: 'dp', label: 'DP Masuk', desc: 'Uang muka diterima', val: stats.dpMasuk, dot: 'bg-info-600', card: 'bg-info-50 border-info-200', titleCls: 'text-info-700' },
-    { key: 'piutang', label: 'Piutang', desc: 'Belum lunas / sisa DP', val: stats.piutang, dot: 'bg-warning-600', card: 'bg-warning-50 border-warning-200', titleCls: 'text-warning-800' }
+    { key: 'lunas', label: 'Lunas', desc: 'Pembayaran lunas', val: stats.pendapatan, dot: 'bg-success-600' },
+    { key: 'dp', label: 'DP Masuk', desc: 'Uang muka diterima', val: stats.dpMasuk, dot: 'bg-info-600' },
+    { key: 'piutang', label: 'Piutang', desc: 'Belum lunas / sisa DP', val: stats.piutang, dot: 'bg-warning-600' }
 ];
 
 const reportCards = computed(() => [
@@ -330,13 +357,7 @@ const reportCards = computed(() => [
         stats: laporanKg.value.harian,
         inputType: 'date',
         inputValue: selectedDailyDate.value,
-        inputTitle: 'Pilih tanggal harian',
-        headerBg: 'bg-brand-50 border-brand-200',
-        badgeCls: 'text-brand-700',
-        iconBg: 'bg-brand-700',
-        heroBg: 'bg-brand-700 border-brand-800',
-        heroText: 'text-brand-50',
-        metricBg: 'bg-brand-50 border-brand-200'
+        inputTitle: 'Pilih tanggal harian'
     },
     {
         id: 'mingguan',
@@ -346,29 +367,17 @@ const reportCards = computed(() => [
         stats: laporanKg.value.mingguan,
         inputType: 'date',
         inputValue: selectedWeekEndDate.value,
-        inputTitle: 'Pilih tanggal akhir 7 hari',
-        headerBg: 'bg-info-50 border-info-200',
-        badgeCls: 'text-info-700',
-        iconBg: 'bg-info-700',
-        heroBg: 'bg-info-700 border-info-200',
-        heroText: 'text-brand-50',
-        metricBg: 'bg-info-50 border-info-200'
+        inputTitle: 'Pilih tanggal akhir 7 hari'
     },
     {
         id: 'bulanan',
         name: 'Bulanan',
-        heroTitle: 'Total Masuk Bulan Ini',
+        heroTitle: 'Total Masuk Periode',
         icon: 'ph-chart-bar',
         stats: laporanKg.value.bulanan,
         inputType: 'month',
         inputValue: selectedMonth.value,
-        inputTitle: 'Pilih Bulan untuk Analisa',
-        headerBg: 'bg-success-50 border-success-200',
-        badgeCls: 'text-success-700',
-        iconBg: 'bg-success-700',
-        heroBg: 'bg-success-700 border-success-200',
-        heroText: 'text-brand-50',
-        metricBg: 'bg-success-50 border-success-200'
+        inputTitle: 'Pilih Bulan untuk Analisa'
     }
 ]);
 
@@ -434,23 +443,23 @@ const formatWaktu = (val) => {
         <div class="mb-5 sm:mb-7 shrink-0 space-y-2.5 sm:space-y-3">
             <!-- Hero Block Solid Brand -->
             <div class="rounded-2xl p-4 sm:p-6 bg-brand-700 border border-brand-800 shadow-sm text-white">
-                <div class="flex flex-wrap items-center justify-between gap-2.5 mb-2">
-                    <div class="flex items-center gap-2.5 min-w-0">
+                <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 mb-3">
+                    <div class="flex items-center gap-3 min-w-0">
                         <div class="w-10 h-10 sm:w-11 sm:h-11 rounded-xl bg-brand-800 border border-brand-600 text-white flex items-center justify-center text-xl shrink-0">
                             <i class="ph-fill ph-wallet"></i>
                         </div>
                         <div class="min-w-0">
-                            <span class="inline-block px-2 py-0.5 rounded-md bg-brand-800 border border-brand-600 text-[0.625rem] font-extrabold uppercase tracking-wider text-brand-50 num-tabular">
+                            <span class="inline-block px-2.5 py-0.5 rounded-md bg-brand-800 border border-brand-600 text-[0.6875rem] font-extrabold uppercase tracking-wider text-brand-50 leading-snug num-tabular">
                                 {{ dashboardStats.periodLabel }}
                             </span>
-                            <h2 class="text-xs sm:text-sm font-extrabold text-brand-50 uppercase tracking-wider mt-0.5">Total Nilai Order Masuk</h2>
+                            <h2 class="text-xs sm:text-sm font-extrabold text-brand-50 uppercase tracking-wider mt-1">Total Nilai Order Masuk</h2>
                         </div>
                     </div>
-                    <div class="flex items-center gap-1.5 shrink-0">
+                    <div class="w-full sm:w-44 shrink-0">
                         <input
                             type="date"
                             v-model="selectedDailyDate"
-                            class="min-h-[44px] px-2.5 py-1.5 rounded-xl bg-surface border border-brand-200 text-ink text-xs font-extrabold outline-none focus:ring-2 focus:ring-brand-200 cursor-pointer num-tabular"
+                            class="w-full h-[44px] min-h-[44px] box-border px-3 rounded-xl bg-surface border border-brand-200 text-ink text-xs font-extrabold outline-none focus:ring-2 focus:ring-brand-200 cursor-pointer num-tabular block"
                             title="Pilih tanggal untuk ringkasan harian & hero"
                         />
                     </div>
@@ -465,10 +474,10 @@ const formatWaktu = (val) => {
 
             <!-- 3 Kartu Rincian Simetris (Lunas, DP Masuk, Piutang) -->
             <div class="grid grid-cols-3 gap-2 sm:gap-4">
-                <div v-for="col in getFinanceColumns(dashboardStats)" :key="col.key" :class="['border rounded-2xl p-2.5 sm:p-4 shadow-xs flex flex-col justify-between min-w-0', col.card]">
+                <div v-for="col in getFinanceColumns(dashboardStats)" :key="col.key" class="bg-surface border border-line rounded-2xl p-2.5 sm:p-4 shadow-xs flex flex-col justify-between min-w-0">
                     <div class="flex items-center gap-1.5 mb-1">
                         <span :class="['w-2.5 h-2.5 rounded-full shrink-0', col.dot]"></span>
-                        <p :class="['text-[0.625rem] sm:text-xs font-extrabold uppercase tracking-wider truncate', col.titleCls]">{{ col.label }}</p>
+                        <p class="text-[0.625rem] sm:text-xs font-extrabold uppercase tracking-wider text-muted truncate">{{ col.label }}</p>
                     </div>
                     <p class="text-xs sm:text-lg font-black text-ink truncate num-tabular">{{ formatRupiah(col.val) }}</p>
                     <p class="text-[0.5625rem] sm:text-[0.625rem] font-semibold text-muted truncate mt-0.5">{{ col.desc }}</p>
@@ -516,50 +525,53 @@ const formatWaktu = (val) => {
             <div class="grid grid-cols-1 md:grid-cols-3 gap-4 sm:gap-5">
                 <div v-for="card in reportCards" :key="card.id" class="ui-card overflow-hidden flex flex-col justify-between">
                     <div>
-                        <div :class="['p-4 pb-3 border-b flex items-center justify-between gap-2', card.headerBg]">
-                            <div class="flex items-center gap-2.5 min-w-0">
-                                <div :class="['w-10 h-10 rounded-xl text-white flex items-center justify-center text-xl shrink-0', card.iconBg]">
+                        <div class="p-4 border-b border-line bg-surface-subtle flex flex-col gap-3">
+                            <div class="flex items-center gap-2.5 min-h-[44px] md:min-h-[52px]">
+                                <div class="w-10 h-10 rounded-xl bg-brand-700 text-white flex items-center justify-center text-xl shrink-0">
                                     <i :class="['ph-bold', card.icon]"></i>
                                 </div>
-                                <div class="min-w-0">
-                                    <span :class="['text-[0.625rem] font-black uppercase tracking-wider block', card.badgeCls]">{{ card.name }}</span>
-                                    <h4 class="text-xs sm:text-sm font-extrabold text-ink truncate num-tabular">{{ card.stats.periodLabel }}</h4>
+                                <div class="min-w-0 flex-1">
+                                    <span class="text-[0.625rem] font-black uppercase tracking-wider text-brand-700 block leading-tight">{{ card.name }}</span>
+                                    <h4 class="text-xs sm:text-sm md:text-xs xl:text-sm font-extrabold text-ink leading-snug num-tabular">{{ card.stats.periodLabel }}</h4>
                                 </div>
                             </div>
                             <input
                                 :type="card.inputType"
                                 :value="card.inputValue"
                                 @input="onReportPeriodChange(card.id, $event.target.value)"
-                                class="min-h-[44px] w-36 bg-surface text-ink text-xs font-extrabold px-2 py-1.5 rounded-xl border border-line focus:border-brand-500 outline-none cursor-pointer num-tabular shrink-0"
+                                class="w-full h-[44px] min-h-[44px] box-border bg-surface text-ink text-xs font-extrabold px-3 rounded-xl border border-line focus:border-brand-500 focus:ring-2 focus:ring-brand-100 outline-none cursor-pointer num-tabular block"
                                 :title="card.inputTitle"
                             />
                         </div>
 
-                        <div class="p-4 space-y-2.5">
-                            <div :class="['report-metric', card.metricBg]">
+                        <div class="p-4 space-y-3">
+                            <div class="report-metric bg-brand-50 border-brand-200">
                                 <div>
-                                    <p :class="['text-[0.6875rem] font-extrabold uppercase tracking-wider mb-0.5', card.badgeCls]">Beban Masuk • {{ card.stats.trx }} Order</p>
+                                    <p class="text-[0.6875rem] font-extrabold uppercase tracking-wider mb-0.5 text-brand-700">Beban Masuk • {{ card.stats.trx }} Order</p>
                                     <div class="flex items-baseline gap-1.5">
                                         <span class="text-2xl font-black text-ink tracking-tight leading-none num-tabular">{{ card.stats.kg }}</span>
-                                        <span :class="['text-xs font-black uppercase bg-surface px-1.5 py-0.5 rounded border border-line', card.badgeCls]">KG</span>
+                                        <span class="text-xs font-black uppercase bg-surface px-1.5 py-0.5 rounded border border-brand-200 text-brand-700">KG</span>
                                     </div>
                                 </div>
-                                <div :class="['w-10 h-10 rounded-xl bg-surface border border-line flex items-center justify-center text-xl shrink-0', card.badgeCls]">
+                                <div class="w-10 h-10 rounded-xl bg-surface border border-brand-200 flex items-center justify-center text-xl shrink-0 text-brand-700">
                                     <i class="ph-fill ph-scales"></i>
                                 </div>
                             </div>
 
-                            <div :class="['rounded-xl p-3.5 sm:p-4 border text-white', card.heroBg]">
-                                <p :class="['text-[0.6875rem] font-extrabold uppercase tracking-wider', card.heroText]">{{ card.heroTitle }}</p>
+                            <div class="rounded-xl p-3.5 sm:p-4 border border-brand-800 bg-brand-700 text-white">
+                                <p class="text-[0.6875rem] font-extrabold uppercase tracking-wider text-brand-50">{{ card.heroTitle }}</p>
                                 <div class="text-xl sm:text-2xl font-black text-white truncate tracking-tight leading-tight num-tabular">
                                     {{ formatRupiah(card.stats.total) }}
                                 </div>
-                                <p :class="['text-[0.625rem] font-semibold mt-0.5', card.heroText]">Total keseluruhan yang masuk (Lunas + DP + Piutang)</p>
+                                <p class="text-[0.625rem] font-semibold mt-0.5 text-brand-50">Total keseluruhan yang masuk (Lunas + DP + Piutang)</p>
                             </div>
 
                             <div class="grid grid-cols-3 gap-1.5">
-                                <div v-for="col in getFinanceColumns(card.stats)" :key="card.id + col.key" :class="['border rounded-xl p-2 min-w-0', col.card]">
-                                    <p :class="['text-[0.625rem] font-extrabold uppercase truncate', col.titleCls]">{{ col.label }}</p>
+                                <div v-for="col in getFinanceColumns(card.stats)" :key="card.id + col.key" class="bg-surface-subtle border border-line rounded-xl p-2 min-w-0">
+                                    <div class="flex items-center gap-1 min-w-0">
+                                        <span :class="['w-2 h-2 rounded-full shrink-0', col.dot]"></span>
+                                        <p class="text-[0.625rem] font-extrabold uppercase text-muted truncate">{{ col.label }}</p>
+                                    </div>
                                     <p class="text-[0.6875rem] sm:text-xs font-black text-ink truncate num-tabular mt-0.5">{{ formatRupiah(col.val) }}</p>
                                 </div>
                             </div>
