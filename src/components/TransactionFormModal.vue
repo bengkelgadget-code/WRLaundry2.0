@@ -949,7 +949,7 @@ watch(() => props.isOpen, (newVal) => {
                     </div>
                     
                     <!-- Body Area -->
-                    <div class="overflow-x-hidden overflow-y-auto flex-1 w-full bg-surface-subtle flex flex-col items-center scroll-smooth p-4 sm:p-6" id="form-scroll-area">
+                    <div class="overflow-x-hidden overflow-y-auto scroll-container flex-1 w-full bg-surface-subtle flex flex-col items-center p-4 sm:p-6" id="form-scroll-area">
                         <div class="w-full max-w-3xl pb-[50vh]">
                             <form @submit.prevent="saveTransaction" class="space-y-4">
                                 <!-- Section Pelanggan -->
@@ -1098,7 +1098,7 @@ watch(() => props.isOpen, (newVal) => {
                                         <div @click="takePicture" class="relative overflow-hidden w-full h-full min-h-[120px] border-2 border-dashed border-line-strong rounded-2xl flex items-center justify-center bg-surface-subtle group hover:border-brand-400 transition-colors duration-150 cursor-pointer" title="Ambil Foto Nota / Cucian">
                                             <input type="file" id="hiddenFileInput" accept="image/*" @change="handleFileChange" class="hidden">
                                             
-                                            <img v-if="imagePreview" :src="imagePreview" class="absolute inset-0 w-full h-full object-cover z-0">
+                                            <img v-if="imagePreview" :src="imagePreview" width="120" height="120" loading="lazy" decoding="async" alt="Preview Foto" class="absolute inset-0 w-full h-full object-cover z-0">
                                             <div v-if="imagePreview" class="absolute inset-0 bg-ink/30 flex items-center justify-center z-0">
                                                 <i class="ph-fill ph-check-circle text-white text-3xl sm:text-4xl"></i>
                                             </div>

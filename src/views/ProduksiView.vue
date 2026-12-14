@@ -270,7 +270,7 @@ const handleModalEdit = (data) => {
 </script>
 
 <template>
-    <div class="p-2 sm:p-6 w-full flex-1 flex flex-col min-h-0 min-w-0 items-center overflow-auto">
+    <div class="p-2 sm:p-6 w-full flex-1 flex flex-col min-h-0 min-w-0 items-center overflow-hidden">
         <TransactionModal 
             :isOpen="isModalOpen"
             :title="modalTitle"
@@ -352,7 +352,7 @@ const handleModalEdit = (data) => {
                     </div>
                 </div>
                 
-                <div class="overflow-auto flex-1 relative bg-surface px-0 pt-0 pb-0 min-h-0 min-w-0 w-full">
+                <div class="overflow-auto scroll-container flex-1 relative bg-surface px-0 pt-0 pb-0 min-h-0 min-w-0 w-full">
                     <table class="table-modern w-full">
                         <thead class="sticky top-0 bg-surface z-10">
                             <tr>
@@ -403,7 +403,7 @@ const handleModalEdit = (data) => {
                         <tbody>
                             <tr v-for="tx in paginatedData" :key="tx.ID" 
                                 @click="openViewModal(tx)"
-                                :class="['border-b border-line transition-colors duration-150 hover:bg-brand-50/70 cursor-pointer md:cursor-default', selectedRows.includes(tx.ID) ? 'bg-brand-50' : '']">
+                                :class="['cv-row border-b border-line hover:bg-brand-50/70 cursor-pointer md:cursor-default', selectedRows.includes(tx.ID) ? 'bg-brand-50' : '']">
                                 
                                 <td class="hidden md:table-cell px-4 py-2.5 border-r border-line" @click.stop>
                                     <div class="flex items-center justify-center">
@@ -432,8 +432,12 @@ const handleModalEdit = (data) => {
                                         >
                                             <img
                                                 :src="getCloudinaryThumbUrl(tx.Foto)"
+                                                width="40"
+                                                height="40"
                                                 loading="lazy"
-                                                class="w-full h-full object-cover"
+                                                decoding="async"
+                                                fetchpriority="low"
+                                                class="w-full h-full object-cover block"
                                                 alt="Thumbnail Transaksi"
                                                 @error="$event.target.style.display = 'none'"
                                             />
@@ -455,7 +459,7 @@ const handleModalEdit = (data) => {
                                 
                                 <td class="!text-center px-1 py-1.5 sm:px-3 sm:py-2.5">
                                     <span v-if="tx.Status === 'Proses'" class="badge-chip badge-warning text-[0.625rem] sm:text-[0.6875rem] px-1.5 sm:px-2">
-                                        <i class="ph-bold ph-spinner-gap animate-spin mr-0.5 sm:mr-1 text-[0.625rem] sm:text-[0.75rem]"></i> PROSES
+                                        <i class="ph-bold ph-spinner-gap mr-0.5 sm:mr-1 text-[0.625rem] sm:text-[0.75rem]"></i> PROSES
                                     </span>
                                     <span v-else-if="tx.Status === 'Selesai'" class="badge-chip badge-success text-[0.625rem] sm:text-[0.6875rem] px-1.5 sm:px-2">
                                         <i class="ph-bold ph-check-circle mr-0.5 sm:mr-1 text-[0.625rem] sm:text-[0.75rem]"></i> SELESAI

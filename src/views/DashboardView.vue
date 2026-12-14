@@ -338,7 +338,7 @@ const laporanKg = computed(() => {
 
 const kpiSummaryCards = computed(() => [
     { key: 'masuk', title: 'Pesanan', sub: dashboardStats.value.dateShort, val: dashboardStats.value.masuk, icon: 'ph-download-simple', cardCls: 'bg-info-50 border-info-200', titleCls: 'text-info-700', iconBg: 'bg-info-700' },
-    { key: 'proses', title: 'Sedang Proses', sub: 'Aktif saat ini', val: dashboardStats.value.proses, icon: 'ph-spinner-gap animate-spin-slow', cardCls: 'bg-warning-50 border-warning-200', titleCls: 'text-warning-800', iconBg: 'bg-warning-800' },
+    { key: 'proses', title: 'Sedang Proses', sub: 'Aktif saat ini', val: dashboardStats.value.proses, icon: 'ph-spinner-gap', cardCls: 'bg-warning-50 border-warning-200', titleCls: 'text-warning-800', iconBg: 'bg-warning-800' },
     { key: 'selesai', title: 'Selesai / Diambil', sub: 'Pesanan termuat', val: dashboardStats.value.selesai, icon: 'ph-check-circle', cardCls: 'bg-success-50 border-success-200', titleCls: 'text-success-700', iconBg: 'bg-success-700' }
 ]);
 
@@ -424,7 +424,7 @@ const formatWaktu = (val) => {
 </script>
 
 <template>
-    <div class="p-3.5 sm:p-6 w-full h-full flex-1 flex flex-col overflow-y-auto min-h-0">
+    <div class="p-3.5 sm:p-6 w-full h-full flex-1 flex flex-col overflow-y-auto overflow-x-hidden scroll-container min-h-0">
         <!-- 1. TOP OPERATIONAL KPI CARDS (3 KOLOM SIMETRIS DI SEMUA UKURAN) -->
         <div class="grid grid-cols-3 gap-2 sm:gap-4 mb-4 sm:mb-6 shrink-0">
             <div v-for="k in kpiSummaryCards" :key="k.key" :class="['rounded-2xl p-2.5 sm:p-4 border shadow-xs flex flex-col sm:flex-row sm:items-center gap-2 sm:gap-3.5', k.cardCls]">
@@ -523,7 +523,7 @@ const formatWaktu = (val) => {
             </div>
 
             <div class="grid grid-cols-1 md:grid-cols-3 gap-4 sm:gap-5">
-                <div v-for="card in reportCards" :key="card.id" class="ui-card overflow-hidden flex flex-col justify-between">
+                <div v-for="card in reportCards" :key="card.id" class="ui-card cv-card overflow-hidden flex flex-col justify-between">
                     <div>
                         <div class="p-4 border-b border-line bg-surface-subtle flex flex-col gap-3">
                             <div class="flex items-center gap-2.5 min-h-[44px] md:min-h-[52px]">
@@ -586,7 +586,7 @@ const formatWaktu = (val) => {
         </div>
 
         <!-- RECENT TRANSACTIONS TABLE WITH KG EXPIRED VALUE -->
-        <div class="bg-surface rounded-2xl shadow-sm border border-line flex flex-col flex-1 overflow-hidden min-h-[350px] shrink-0">
+        <div class="bg-surface rounded-2xl shadow-sm border border-line flex flex-col overflow-hidden shrink-0 cv-card">
             <div class="p-4 sm:p-5 border-b border-brand-200 flex justify-between items-center bg-brand-50 z-10 shrink-0">
                 <div class="flex items-center gap-3">
                     <div class="w-10 h-10 rounded-xl bg-brand-700 text-white flex items-center justify-center text-lg font-bold">
@@ -598,7 +598,7 @@ const formatWaktu = (val) => {
                     </div>
                 </div>
             </div>
-            <div class="overflow-auto flex-1 relative bg-surface min-h-0">
+            <div class="overflow-x-auto overflow-y-hidden relative bg-surface">
                 <table class="table-modern min-w-max">
                     <thead>
                         <tr>
@@ -610,7 +610,7 @@ const formatWaktu = (val) => {
                         </tr>
                     </thead>
                     <tbody>
-                        <tr v-for="tx in recentTransactions" :key="tx.ID" class="hover:bg-brand-50/70 transition-colors duration-150">
+                        <tr v-for="tx in recentTransactions" :key="tx.ID" class="cv-row hover:bg-brand-50/70">
                             <td>
                                 <span class="font-black text-ink block text-sm num-tabular">{{ tx.ID }}</span>
                                 <span class="text-[0.7rem] text-muted font-medium flex items-center gap-1 mt-0.5 num-tabular"><i class="ph-fill ph-clock text-muted"></i>{{ formatWaktu(tx['Waktu Masuk']) }}</span>

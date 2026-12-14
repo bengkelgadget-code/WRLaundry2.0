@@ -210,7 +210,7 @@ const hasPendingPhotoUpload = computed(() => Boolean(formData.value?.ID && store
             </div>
             
             <!-- Body -->
-            <div class="p-4 sm:p-5 overflow-y-auto bg-surface-subtle w-full flex-1" v-if="isViewOnly">
+            <div class="p-4 sm:p-5 overflow-y-auto scroll-container bg-surface-subtle w-full flex-1" v-if="isViewOnly">
                 <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
                     <div class="space-y-4">
                         <!-- Informasi Umum -->
@@ -332,7 +332,7 @@ const hasPendingPhotoUpload = computed(() => Boolean(formData.value?.ID && store
                                 title="Perbesar Foto Detail (Timbangan)"
                                 class="block w-full flex-1 min-h-[300px] rounded-xl overflow-hidden border border-line shadow-xs hover:shadow-sm transition-shadow duration-150 relative group bg-surface-subtle cursor-zoom-in"
                             >
-                                <img :src="txImage" @error="imageLoadError = true" class="absolute inset-0 w-full h-full object-contain p-1" alt="Foto Transaksi" />
+                                <img :src="txImage" width="400" height="300" loading="lazy" decoding="async" @error="imageLoadError = true" class="absolute inset-0 w-full h-full object-contain p-1" alt="Foto Transaksi" />
                                 <div class="absolute inset-0 bg-ink/40 opacity-0 group-hover:opacity-100 transition-opacity duration-150 flex items-center justify-center">
                                     <i class="ph-bold ph-arrows-out text-3xl text-white"></i>
                                 </div>
@@ -356,15 +356,15 @@ const hasPendingPhotoUpload = computed(() => Boolean(formData.value?.ID && store
                                     </button>
                                 </div>
                             </div>
-                            <div class="flex-1 min-h-0 flex items-center justify-center overflow-auto" @click.self="isPhotoZoomOpen = false">
-                                <img :src="txImage" class="max-w-full max-h-full object-contain rounded-xl shadow-md" alt="Detail Foto Transaksi" />
+                            <div class="flex-1 min-h-0 flex items-center justify-center overflow-auto scroll-container" @click.self="isPhotoZoomOpen = false">
+                                <img :src="txImage" decoding="async" class="max-w-full max-h-full object-contain rounded-xl shadow-md" alt="Detail Foto Transaksi" />
                             </div>
                         </div>
                     </div>
                 </div>
             </div>
             
-            <div class="p-6 sm:p-8 overflow-y-auto max-h-[70vh] bg-surface" v-else>
+            <div class="p-6 sm:p-8 overflow-y-auto scroll-container max-h-[70vh] bg-surface" v-else>
                 <div class="grid grid-cols-1 md:grid-cols-2 gap-5">
                     
                     <div v-for="field in displayFields" :key="field.key" 

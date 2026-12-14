@@ -330,13 +330,13 @@ const resolveLayananName = (nama) => {
                 </div>
                 
                 <!-- List Transactions -->
-                <div class="overflow-y-auto flex-1 p-4 sm:p-5 bg-surface-subtle w-full relative space-y-3">
+                <div class="overflow-y-auto scroll-container flex-1 p-4 sm:p-5 bg-surface-subtle w-full relative space-y-3">
                     <div v-if="filteredTransactions.length === 0" class="flex flex-col items-center justify-center py-12 h-full">
                         <i class="ph-duotone ph-receipt text-6xl mb-3 text-muted"></i>
                         <p class="text-sm font-bold text-muted">Tidak ada transaksi ditemukan.</p>
                     </div>
                     
-                    <div v-for="tx in filteredTransactions" :key="tx.ID" @click="viewTx(tx)" class="bg-surface p-4 border border-line rounded-2xl cursor-pointer hover:bg-surface-muted hover:border-brand-300 transition-[background-color,border-color,transform] duration-150 shadow-xs active:scale-[0.98] group">
+                    <div v-for="tx in filteredTransactions" :key="tx.ID" @click="viewTx(tx)" class="cv-row bg-surface p-4 border border-line rounded-2xl cursor-pointer hover:bg-surface-muted hover:border-brand-300 shadow-xs active:scale-[0.98] group">
                         <div class="flex justify-between items-center mb-2">
                             <span class="text-[0.6875rem] font-bold text-muted font-mono tracking-widest num-tabular">{{ tx['No Nota'] || tx.ID }}</span>
                             <span class="text-[0.6875rem] font-bold text-muted group-hover:text-brand-700 transition-colors duration-150 flex items-center num-tabular">
