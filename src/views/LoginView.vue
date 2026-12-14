@@ -24,9 +24,9 @@ const handleLogin = async () => {
         const role = store.normalizeUserRole(userProfile?.Role);
 
         if (role === 'STAFF') {
-            router.replace('/admin/staff');
+            await router.replace('/admin/staff');
         } else if (role === 'ADMIN') {
-            router.replace('/admin');
+            await router.replace('/admin');
         } else {
             await store.logoutUser('Role akun tidak valid. Akses ditolak.');
             localError.value = 'Role akun tidak valid. Hubungi Admin.';

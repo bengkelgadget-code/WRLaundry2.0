@@ -86,7 +86,9 @@ router.beforeEach(async (to, from) => {
 
     // Tidak ada sesi/cache lokal: tampilkan layar Login seketika tanpa menunggu jaringan
     if (!localStorage.getItem('zettbotUserAuth')) {
-      store.verifyAuthSessionInBackground(router);
+      if (!store.isAuthTransitioning && !store.isMigratingAuth) {
+        store.verifyAuthSessionInBackground(router);
+      }
       if (to.name !== 'login') {
         return { name: 'login' };
       }
@@ -98,15 +100,21 @@ router.beforeEach(async (to, from) => {
   const fbUser = await store.waitForAuthReady();
 
   if (!fbUser) {
-    store.clearCurrentUserSession();
+    if (!store.isAuthTransitioning) {
+      store.clearCurrentUserSession('', store.currentUser?.UID || '');
+    }
     if (to.name !== 'login') {
       return { name: 'login' };
     }
     return true;
   }
 
-  // Saat sesi sudah diverifikasi di runtime ini & watcher realtime aktif, hindari unduh ulang appData/users tiap pindah menu
-  const needFreshUserCheck = !store.authVerifiedOnce || !store.currentUser;
+  // Saat sesi runtime ini sudah diverifikasi untuk UID yang sama, hindari unduh ulang appData/users tiap pindah menu / login baru
+  const needFreshUserCheck =
+    !store.authVerifiedOnce ||
+    store.authVerifiedUid !== fbUser.uid ||
+    !store.currentUser ||
+    store.currentUser.UID !== fbUser.uid;
   const userProfile = await store.resolveAuthenticatedUser(fbUser, needFreshUserCheck);
   const role = store.normalizeUserRole(userProfile?.Role);
 

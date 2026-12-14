@@ -203,6 +203,8 @@ let inFlightInitialPromise = null;
 let inFlightSoftRefreshPromise = null;
 let inFlightCoveragePromise = null;
 let inFlightBgAuthPromise = null;
+let bgAuthRunSeq = 0;
+let authTransitionDepth = 0;
 let inFlightPhotoMigrationPromise = null;
 let photoMigrationPauseRequested = false;
 let cacheSaveTimer = null;
@@ -390,9 +392,11 @@ export const useAppStore = defineStore('appData', {
     firebaseUser: null,
     authReady: false,
     authVerifiedOnce: false,
+    authVerifiedUid: '',
     authError: '',
     lastAuthTimedOut: false,
     isMigratingAuth: false,
+    isAuthTransitioning: false,
     syncQueue: loadStoredSyncQueue(),
     isFlushingSyncQueue: false,
     lastSyncQueueError: '',
@@ -706,6 +710,11 @@ export const useAppStore = defineStore('appData', {
         this.currentUser = null;
         this.firebaseUser = null;
         this.authVerifiedOnce = false;
+        this.authVerifiedUid = '';
+        this.isAuthTransitioning = false;
+        authTransitionDepth = 0;
+        bgAuthRunSeq += 1;
+        inFlightBgAuthPromise = null;
         this.hasLoadedAnyData = false;
         this.isUsingCache = false;
         this.isDataStale = false;
@@ -2964,7 +2973,25 @@ export const useAppStore = defineStore('appData', {
             localStorage.removeItem('zettbotUserAuth');
         }
     },
-    clearCurrentUserSession(message = '') {
+    beginAuthTransition() {
+        authTransitionDepth += 1;
+        bgAuthRunSeq += 1;
+        inFlightBgAuthPromise = null;
+        this.isAuthTransitioning = true;
+    },
+    endAuthTransition() {
+        authTransitionDepth = Math.max(0, authTransitionDepth - 1);
+        this.isAuthTransitioning = authTransitionDepth > 0;
+    },
+    clearCurrentUserSession(message = '', expectedUid = undefined) {
+        const currentUid = String(this.currentUser?.UID || '').trim();
+        if (expectedUid !== undefined) {
+            const targetUid = String(expectedUid || '').trim();
+            // Hanya bersihkan bila currentUser sudah kosong atau milik UID yang dimaksud (cegah sesi akun baru terhapus oleh event basi)
+            if (currentUid && (!targetUid || currentUid !== targetUid)) {
+                return false;
+            }
+        }
         if (activeUsersWatcherUnsubscribe) {
             activeUsersWatcherUnsubscribe();
             activeUsersWatcherUnsubscribe = null;
@@ -2973,30 +3000,62 @@ export const useAppStore = defineStore('appData', {
         // Cache lokal dilindungi: jangan hapus cache saat sesi dibersihkan otomatis
         this.currentUser = null;
         this.authVerifiedOnce = false;
+        this.authVerifiedUid = '';
         if (typeof localStorage !== 'undefined') {
             localStorage.removeItem(RECOVERY_KEYS.USER_AUTH);
         }
         if (message) {
             this.authError = message;
         }
+        return true;
     },
     verifyAuthSessionInBackground(routerInstance = null) {
+        if (this.isAuthTransitioning || this.isMigratingAuth) {
+            return Promise.resolve(null);
+        }
         if (inFlightBgAuthPromise) return inFlightBgAuthPromise;
-        inFlightBgAuthPromise = (async () => {
+
+        const runSeq = ++bgAuthRunSeq;
+        const initialUid = String(auth.currentUser?.uid || this.firebaseUser?.uid || this.currentUser?.UID || '').trim();
+
+        const isStaleOrSuperseded = (verifiedUid = '') => {
+            if (runSeq !== bgAuthRunSeq) return true;
+            if (this.isAuthTransitioning || this.isMigratingAuth) return true;
+            const liveUser = auth.currentUser;
+            if (!verifiedUid) {
+                // Bila latar menghasilkan null tetapi auth live sekarang terisi user -> batalkan diam-diam
+                return Boolean(liveUser);
+            }
+            if (liveUser && String(liveUser.uid || '') !== String(verifiedUid)) {
+                return true;
+            }
+            const activeSessionUid = String(this.currentUser?.UID || '').trim();
+            if (activeSessionUid && activeSessionUid !== String(verifiedUid)) {
+                return true;
+            }
+            return false;
+        };
+
+        const bgPromise = (async () => {
             try {
                 const fbUser = await this.waitForAuthReady();
                 const currentRoute = routerInstance?.currentRoute?.value;
+
                 if (!fbUser) {
+                    if (isStaleOrSuperseded('')) return null;
                     this.clearCurrentUserSession(
                         this.lastAuthTimedOut
                             ? 'Verifikasi sesi timeout. Periksa koneksi atau masuk kembali.'
-                            : ''
+                            : '',
+                        initialUid
                     );
-                    if (currentRoute && currentRoute.path.startsWith('/admin')) {
+                    if (!isStaleOrSuperseded('') && currentRoute && currentRoute.path.startsWith('/admin')) {
                         routerInstance.replace('/');
                     }
                     return null;
                 }
+
+                if (isStaleOrSuperseded(fbUser.uid)) return null;
 
                 // Pastikan cache yang sedang tampil memang milik UID yang terautentikasi di Firebase Auth;
                 // bila UID berbeda, simpan snapshot lama sebagai cadangan tanpa menghapusnya otomatis
@@ -3011,9 +3070,13 @@ export const useAppStore = defineStore('appData', {
                     this.hasFreshSync = false;
                 }
 
-                const profile = await this.resolveAuthenticatedUser(fbUser, true);
+                const needFresh = !this.authVerifiedOnce || this.authVerifiedUid !== fbUser.uid || this.currentUser?.UID !== fbUser.uid;
+                const profile = await this.resolveAuthenticatedUser(fbUser, needFresh);
+
+                if (isStaleOrSuperseded(fbUser.uid)) return null;
+
                 if (!profile) {
-                    if (currentRoute && currentRoute.path.startsWith('/admin')) {
+                    if (!auth.currentUser && currentRoute && currentRoute.path.startsWith('/admin')) {
                         routerInstance.replace('/');
                     }
                     return null;
@@ -3032,21 +3095,31 @@ export const useAppStore = defineStore('appData', {
                 this.fetchInitialData({ background: this.hasLoadedAnyData });
                 return profile;
             } finally {
-                inFlightBgAuthPromise = null;
+                if (inFlightBgAuthPromise === bgPromise) {
+                    inFlightBgAuthPromise = null;
+                }
             }
         })();
-        return inFlightBgAuthPromise;
+
+        inFlightBgAuthPromise = bgPromise;
+        return bgPromise;
     },
     initAuthListener() {
         if (authStateUnsubscribe) return;
+        let lastObservedAuthUid = String(auth.currentUser?.uid || this.currentUser?.UID || '').trim();
         authStateUnsubscribe = onAuthStateChanged(
             auth,
             (fbUser) => {
+                const prevUid = lastObservedAuthUid;
+                lastObservedAuthUid = String(fbUser?.uid || '').trim();
                 this.authReady = true;
                 this.firebaseUser = fbUser || null;
-                if (!fbUser && !this.isMigratingAuth) {
-                    this.clearCurrentUserSession();
-                } else if (fbUser && !this.isMigratingAuth) {
+                if (!fbUser) {
+                    if (this.isMigratingAuth || this.isAuthTransitioning) return;
+                    // Periksa ulang auth.currentUser saat callback dieksekusi: bila sudah ada user baru yang login, abaikan event null basi
+                    if (auth.currentUser) return;
+                    this.clearCurrentUserSession('', prevUid);
+                } else if (!this.isMigratingAuth) {
                     this.startActiveUserWatcher(fbUser.uid);
                 }
             },
@@ -3157,14 +3230,38 @@ export const useAppStore = defineStore('appData', {
             .filter(([, item]) => item && typeof item === 'object' && item.ID)
             .map(([fbKey, item]) => ({ fbKey, data: item }));
     },
-    async resolveAuthenticatedUser(fbUser, forceFresh = true) {
+    async resolveAuthenticatedUser(fbUser, forceFresh = true, { allowDuringTransition = false } = {}) {
         if (!fbUser) {
-            this.clearCurrentUserSession();
+            if (!this.isAuthTransitioning && !auth.currentUser) {
+                this.clearCurrentUserSession('', '');
+            }
             return null;
         }
 
+        // Jalur cepat: sesi runtime ini sudah terverifikasi untuk UID yang sama dan tidak butuh fetch ulang users
+        if (
+            !forceFresh &&
+            this.authVerifiedOnce &&
+            this.authVerifiedUid === fbUser.uid &&
+            this.currentUser?.UID === fbUser.uid &&
+            this.normalizeUserRole(this.currentUser?.Role)
+        ) {
+            return this.currentUser;
+        }
+
+        const isSupersededBySwitch = () => {
+            const liveUser = auth.currentUser;
+            if (liveUser && String(liveUser.uid || '') !== String(fbUser.uid)) {
+                return true;
+            }
+            if (!allowDuringTransition && (this.isAuthTransitioning || this.isMigratingAuth)) {
+                return true;
+            }
+            return false;
+        };
+
         const verifiedUser = await this._verifyFirebaseUserToken(fbUser);
-        if (!verifiedUser) {
+        if (!verifiedUser || isSupersededBySwitch()) {
             return null;
         }
 
@@ -3185,6 +3282,10 @@ export const useAppStore = defineStore('appData', {
             matchedRecord = (this.appData.users || []).find(u => u && String(u.UID || '') === String(fbUser.uid)) || null;
         }
 
+        if (isSupersededBySwitch()) {
+            return null;
+        }
+
         const role = this.normalizeUserRole(matchedRecord?.Role);
         if (!matchedRecord || !this.isUserActive(matchedRecord) || !role) {
             await this.logoutUser('Akses ditolak: akun tidak ditemukan, dinonaktifkan, atau role tidak valid.', { preserveCache: true });
@@ -3193,6 +3294,7 @@ export const useAppStore = defineStore('appData', {
 
         this.authError = '';
         this.authVerifiedOnce = true;
+        this.authVerifiedUid = fbUser.uid;
         this.setCurrentUserSession(matchedRecord);
         this.startActiveUserWatcher(fbUser.uid);
         return this.currentUser;
@@ -3205,7 +3307,7 @@ export const useAppStore = defineStore('appData', {
         }
 
         activeUsersWatcherUnsubscribe = onValue(ref(database, 'appData/users'), async (snapshot) => {
-            if (this.isMigratingAuth) return;
+            if (this.isMigratingAuth || this.isAuthTransitioning) return;
             if (!auth.currentUser || auth.currentUser.uid !== uid) return;
 
             let matchedRecord = null;
@@ -3214,9 +3316,13 @@ export const useAppStore = defineStore('appData', {
                 matchedRecord = entries.find(u => u && String(u.UID || '') === String(uid)) || null;
             }
 
+            if (this.isMigratingAuth || this.isAuthTransitioning) return;
+            if (!auth.currentUser || auth.currentUser.uid !== uid) return;
+
             const role = this.normalizeUserRole(matchedRecord?.Role);
             if (!matchedRecord || !this.isUserActive(matchedRecord) || !role) {
                 await this.logoutUser('Sesi Anda dihentikan karena akun telah dihapus atau dinonaktifkan oleh Admin.', { preserveCache: true });
+                if (this.isAuthTransitioning || auth.currentUser) return;
                 try {
                     const routerModule = await import('../router');
                     routerModule.default.replace({ name: 'login' });
@@ -3310,6 +3416,7 @@ export const useAppStore = defineStore('appData', {
 
         this.authError = '';
         this.isMigratingAuth = true;
+        this.beginAuthTransition();
 
         try {
             let fbUser = null;
@@ -3418,7 +3525,10 @@ export const useAppStore = defineStore('appData', {
             }
 
             this.isMigratingAuth = false;
-            const profile = await this.resolveAuthenticatedUser(fbUser, true);
+            this.firebaseUser = fbUser;
+            this.authReady = true;
+            this.lastAuthTimedOut = false;
+            const profile = await this.resolveAuthenticatedUser(fbUser, true, { allowDuringTransition: true });
             if (!profile) {
                 throw new Error(this.authError || 'Gagal memverifikasi sesi akun.');
             }
@@ -3427,25 +3537,32 @@ export const useAppStore = defineStore('appData', {
             return profile;
         } finally {
             this.isMigratingAuth = false;
+            this.endAuthTransition();
         }
     },
     async logoutUser(reason = '') {
+        this.beginAuthTransition();
+        const exitingUid = String(this.currentUser?.UID || auth.currentUser?.uid || this.firebaseUser?.uid || '').trim();
         photoMigrationPauseRequested = true;
-        if (activeUsersWatcherUnsubscribe) {
-            activeUsersWatcherUnsubscribe();
-            activeUsersWatcherUnsubscribe = null;
-        }
-        this.cleanupRealtimeDataListeners();
         try {
-            await signOut(auth);
-        } catch (e) {
-            console.warn('Sign out Firebase gagal:', e);
+            if (activeUsersWatcherUnsubscribe) {
+                activeUsersWatcherUnsubscribe();
+                activeUsersWatcherUnsubscribe = null;
+            }
+            this.cleanupRealtimeDataListeners();
+            try {
+                await signOut(auth);
+            } catch (e) {
+                console.warn('Sign out Firebase gagal:', e);
+            }
+            this.firebaseUser = null;
+            this.clearCurrentUserSession(reason, exitingUid || undefined);
+            // Bersihkan hanya state di memori agar akun berbeda tidak melihat data akun sebelumnya,
+            // namun pertahankan cache terlabel UID di localStorage agar login ulang user yang sama tampil instan.
+            this.resetInMemoryDataOnLogout();
+        } finally {
+            this.endAuthTransition();
         }
-        this.firebaseUser = null;
-        this.clearCurrentUserSession(reason);
-        // Bersihkan hanya state di memori agar akun berbeda tidak melihat data akun sebelumnya,
-        // namun pertahankan cache terlabel UID di localStorage agar login ulang user yang sama tampil instan.
-        this.resetInMemoryDataOnLogout();
     },
     async createFirebaseAuthUser(username, password) {
         const internalAuthEmail = this.usernameToSyntheticEmail(username);
