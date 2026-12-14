@@ -10,11 +10,11 @@ import {
     update,
     query,
     orderByKey,
-    orderByChild,
     startAt,
+    startAfter,
     endAt,
     endBefore,
-    equalTo,
+    limitToFirst,
     limitToLast,
     onChildAdded,
     onChildChanged,
@@ -153,6 +153,16 @@ import {
     runOneTimeOtaStateMigration,
     resetAllLocalAppState
 } from '../utils/localStateRecovery';
+import {
+    PHOTO_MIGRATION_BATCH_SIZE,
+    createDefaultPhotoMigrationState,
+    loadPhotoMigrationState,
+    savePhotoMigrationState,
+    clearPhotoMigrationState,
+    isBase64PhotoValue,
+    isRemotePhotoUrl,
+    measureUtf8Bytes
+} from '../utils/photoMigration';
 
 const firebaseConfig = {
     apiKey: "AIzaSyBbTTYAroluZ3UYMPgnoxLYn1aqPFq9Wik",
@@ -182,6 +192,7 @@ const DEFAULT_PRODUKSI_LIMIT = 100;
 const PRODUKSI_STEP_SIZE = 200;
 const MAX_PERIOD_COVERAGE_BATCHES = 10;
 const MASTER_COLLECTION_KEYS = ['pelanggan', 'waktu', 'kiloan', 'satuan', 'pewangi', 'member', 'users'];
+const SYNC_RETRY_DELAYS_MS = [5000, 15000, 30000];
 
 let authStateUnsubscribe = null;
 let activeUsersWatcherUnsubscribe = null;
@@ -192,8 +203,14 @@ let inFlightInitialPromise = null;
 let inFlightSoftRefreshPromise = null;
 let inFlightCoveragePromise = null;
 let inFlightBgAuthPromise = null;
+let inFlightPhotoMigrationPromise = null;
+let photoMigrationPauseRequested = false;
 let cacheSaveTimer = null;
 let syncQueueTimer = null;
+let syncRetryTimer = null;
+let masterListenersSettled = false;
+let produksiMainStreamSettled = false;
+let produksiLegacyStreamSettled = false;
 let networkListenersBound = false;
 let lastGeneratedTs = 0;
 let produksiCursor = {
@@ -365,6 +382,10 @@ export const useAppStore = defineStore('appData', {
     produksiLimit: DEFAULT_PRODUKSI_LIMIT,
     dataError: '',
     dataErrorCode: '',
+    syncRetryCount: 0,
+    isAutoRetryingSync: false,
+    syncRetryExhausted: false,
+    photoMigration: loadPhotoMigrationState(),
     currentUser: boot.currentUser, // Optimistic cache tampilan UI hanya sampai Firebase Auth terverifikasi
     firebaseUser: null,
     authReady: false,
@@ -504,6 +525,7 @@ export const useAppStore = defineStore('appData', {
         window.addEventListener('online', () => {
             this.isOffline = false;
             if (this.firebaseUser && !this.hasFreshSync) {
+                this.resetSyncRetryState();
                 this.fetchInitialData({ force: true, background: this.hasLoadedAnyData });
             }
             if (this.firebaseUser && (this.syncQueue || []).length > 0) {
@@ -632,20 +654,37 @@ export const useAppStore = defineStore('appData', {
         this.bootCacheMs = Math.round((t1 - t0) * 100) / 100;
         return true;
     },
-    clearLocalCache() {
+    clearSyncRetryTimer() {
+        if (syncRetryTimer) {
+            clearTimeout(syncRetryTimer);
+            syncRetryTimer = null;
+        }
+    },
+    resetSyncRetryState() {
+        this.clearSyncRetryTimer();
+        this.syncRetryCount = 0;
+        this.isAutoRetryingSync = false;
+        this.syncRetryExhausted = false;
+    },
+    resetInMemoryDataOnLogout() {
         if (cacheSaveTimer) {
             clearTimeout(cacheSaveTimer);
             cacheSaveTimer = null;
         }
+        this.resetSyncRetryState();
         this.cacheSavedAt = 0;
         this.isUsingCache = false;
         this.isDataStale = false;
         this.hasLoadedAnyData = false;
         this.hasFreshSync = false;
         this.hasMoreProduksi = false;
+        this.dataError = '';
         this.dataErrorCode = '';
         this.produksiLimit = DEFAULT_PRODUKSI_LIMIT;
         this.appData = createEmptyAppData();
+    },
+    clearLocalCache() {
+        this.resetInMemoryDataOnLogout();
         if (typeof localStorage !== 'undefined') {
             localStorage.removeItem(APP_CACHE_KEY);
         }
@@ -655,8 +694,10 @@ export const useAppStore = defineStore('appData', {
             activeUsersWatcherUnsubscribe();
             activeUsersWatcherUnsubscribe = null;
         }
+        photoMigrationPauseRequested = true;
         this.cleanupRealtimeDataListeners();
         this.clearSyncQueueRetryTimer();
+        this.resetSyncRetryState();
         this.syncQueue = [];
         this.lastSyncQueueError = '';
         this.dataError = '';
@@ -670,6 +711,8 @@ export const useAppStore = defineStore('appData', {
         this.isDataStale = false;
         this.hasFreshSync = false;
         this.appData = createEmptyAppData();
+        this.photoMigration = createDefaultPhotoMigrationState();
+        clearPhotoMigrationState();
         await resetAllLocalAppState({ reload });
     },
     cleanupMasterListeners() {
@@ -695,6 +738,63 @@ export const useAppStore = defineStore('appData', {
     cleanupRealtimeDataListeners() {
         this.cleanupMasterListeners();
         this.cleanupProduksiListeners();
+    },
+    markSyncRecoveredFromListener() {
+        this.clearSyncRetryTimer();
+        this.syncRetryCount = 0;
+        this.isAutoRetryingSync = false;
+        this.syncRetryExhausted = false;
+        this.applyPendingSyncQueueToAppData();
+        this.hasLoadedAnyData = true;
+        this.hasFreshSync = true;
+        this.isUsingCache = false;
+        this.isDataStale = false;
+        this.isOffline = false;
+        this.dataError = '';
+        this.dataErrorCode = '';
+        this.isLoading = false;
+        this.isSyncing = false;
+        this.saveLocalCache();
+        if ((this.syncQueue || []).length > 0) {
+            this.flushSyncQueue();
+        }
+    },
+    scheduleAutoSyncRetry(error, retryDelays = SYNC_RETRY_DELAYS_MS) {
+        if (this.hasFreshSync) return false;
+        const errCode = classifyErrorCode(error, { context: 'sync', isOffline: this.isOffline });
+        if (errCode === 'PERMISSION_DENIED' || errCode === 'AUTH_INVALID') {
+            this.clearSyncRetryTimer();
+            this.isAutoRetryingSync = false;
+            this.syncRetryExhausted = true;
+            return false;
+        }
+        if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+            this.isOffline = true;
+            this.clearSyncRetryTimer();
+            this.isAutoRetryingSync = false;
+            return false;
+        }
+        const delays = Array.isArray(retryDelays) && retryDelays.length > 0 ? retryDelays : SYNC_RETRY_DELAYS_MS;
+        if (this.syncRetryCount >= delays.length) {
+            this.clearSyncRetryTimer();
+            this.isAutoRetryingSync = false;
+            this.syncRetryExhausted = true;
+            return false;
+        }
+
+        const delayMs = delays[this.syncRetryCount];
+        this.syncRetryCount += 1;
+        this.isAutoRetryingSync = true;
+        this.syncRetryExhausted = false;
+        this.clearSyncRetryTimer();
+        syncRetryTimer = setTimeout(() => {
+            syncRetryTimer = null;
+            if (this.hasFreshSync) return;
+            const fbUser = auth.currentUser || this.firebaseUser;
+            if (!fbUser || (typeof navigator !== 'undefined' && navigator.onLine === false)) return;
+            void this.syncFromFirebase({ force: true, fromAutoRetry: true, retryDelays: delays });
+        }, delayMs);
+        return true;
     },
     _computeEarliestValidDateMs(items) {
         let minMs = Infinity;
@@ -826,9 +926,11 @@ export const useAppStore = defineStore('appData', {
     },
     attachMasterListenersAndWait() {
         this.cleanupMasterListeners();
+        masterListenersSettled = false;
 
         const initialPromises = [];
         const nodes = ['pengaturan', ...MASTER_COLLECTION_KEYS];
+        let completedNodes = 0;
 
         nodes.forEach((nodeKey) => {
             let settled = false;
@@ -845,9 +947,20 @@ export const useAppStore = defineStore('appData', {
 
                         if (!settled) {
                             settled = true;
+                            completedNodes += 1;
+                            if (completedNodes >= nodes.length) {
+                                masterListenersSettled = true;
+                                if (produksiMainStreamSettled && produksiLegacyStreamSettled && !this.hasFreshSync) {
+                                    this.markSyncRecoveredFromListener();
+                                }
+                            }
                             resolve();
                         } else {
-                            this.scheduleCacheSave();
+                            if (this.dataError && masterListenersSettled && produksiMainStreamSettled && produksiLegacyStreamSettled) {
+                                this.markSyncRecoveredFromListener();
+                            } else {
+                                this.scheduleCacheSave();
+                            }
                         }
                     },
                     (err) => {
@@ -866,13 +979,17 @@ export const useAppStore = defineStore('appData', {
         });
 
         return this.withTimeout(
-            Promise.all(initialPromises),
+            Promise.all(initialPromises).then(() => {
+                masterListenersSettled = true;
+            }),
             FIREBASE_TIMEOUT_MS,
             'Koneksi ke Firebase habis waktu (timeout 15 detik) saat memuat data master. Periksa jaringan Anda lalu coba lagi.'
         );
     },
-    attachProduksiListenerAndWait(targetLimit = DEFAULT_PRODUKSI_LIMIT) {
+    startProduksiStreams(targetLimit = DEFAULT_PRODUKSI_LIMIT) {
         this.cleanupProduksiListeners();
+        produksiMainStreamSettled = false;
+        produksiLegacyStreamSettled = false;
         produksiCursor = {
             mainOldestKey: '',
             mainHasMore: false,
@@ -882,6 +999,7 @@ export const useAppStore = defineStore('appData', {
             legacyEarliestMs: Infinity
         };
 
+        // Hanya pakai query berindeks orderByKey() agar tidak pernah mengunduh seluruh node 36 MB saat rules belum di-publish
         const mainQuery = query(
             ref(database, 'appData/produksi'),
             orderByKey(),
@@ -894,14 +1012,46 @@ export const useAppStore = defineStore('appData', {
             endAt(TX_LEGACY_PREFIX_END),
             limitToLast(targetLimit + 1)
         );
-        const prosesQuery = query(
-            ref(database, 'appData/produksi'),
-            orderByChild('Status'),
-            equalTo('Proses'),
-            limitToLast(200)
-        );
 
-        const watchStreamQuery = (targetQuery, { required = true, handleRemove = true } = {}) => {
+        const applyStreamSlice = (streamKind, entries) => {
+            if (streamKind === 'main') {
+                const mainHasMoreRaw = entries.length > targetLimit;
+                const sliced = mainHasMoreRaw ? entries.slice(entries.length - targetLimit) : entries;
+                const mainOldestKey = sliced.length > 0 ? sliced[0][0] : '';
+                const mainHasMore = Boolean(mainHasMoreRaw && mainOldestKey >= TX_MODERN_PREFIX_START);
+                const mainItems = sliced.map(([, item]) => item);
+
+                produksiCursor.mainOldestKey = mainOldestKey;
+                produksiCursor.mainHasMore = mainHasMore;
+                produksiCursor.mainEarliestMs = this._computeEarliestValidDateMs(mainItems);
+                produksiMainStreamSettled = true;
+
+                this.mergeProduksiRecordsDiff(mainItems);
+            } else {
+                const legacyHasMore = entries.length > targetLimit;
+                const sliced = legacyHasMore ? entries.slice(entries.length - targetLimit) : entries;
+                const legacyOldestKey = sliced.length > 0 ? sliced[0][0] : '';
+                const legacyItems = sliced.map(([, item]) => item);
+
+                produksiCursor.legacyOldestKey = legacyOldestKey;
+                produksiCursor.legacyHasMore = legacyHasMore;
+                produksiCursor.legacyEarliestMs = this._computeEarliestValidDateMs(legacyItems);
+                produksiLegacyStreamSettled = true;
+
+                this.mergeProduksiRecordsDiff(legacyItems);
+            }
+
+            this.applyPendingSyncQueueToAppData();
+            this.hasMoreProduksi = Boolean(produksiCursor.mainHasMore || produksiCursor.legacyHasMore);
+
+            // Jika seluruh stream & master sudah tiba (termasuk kedatangan terlambat setelah timeout),
+            // bersihkan status error/basi & pill otomatis
+            if (masterListenersSettled && produksiMainStreamSettled && produksiLegacyStreamSettled && !this.hasFreshSync) {
+                this.markSyncRecoveredFromListener();
+            }
+        };
+
+        const watchStreamQuery = (targetQuery, streamKind) => {
             let initialSeeded = false;
             let settled = false;
 
@@ -913,6 +1063,7 @@ export const useAppStore = defineStore('appData', {
                         initialSeeded = true;
 
                         const entries = this._extractSnapshotEntries(snapshot);
+                        applyStreamSlice(streamKind, entries);
 
                         // Lepas listener full-list segera setelah muat awal; perubahan berikutnya ditangani per-record via onChild*
                         queueMicrotask(() => {
@@ -927,11 +1078,10 @@ export const useAppStore = defineStore('appData', {
                         }
                     },
                     (err) => {
-                        console.warn('Realtime listener error (produksi):', err?.message || err);
+                        console.warn(`Realtime listener error (produksi:${streamKind}):`, err?.message || err);
                         if (!settled) {
                             settled = true;
-                            if (required) reject(err);
-                            else resolve([]);
+                            reject(err);
                         } else {
                             this.isDataStale = true;
                         }
@@ -940,135 +1090,118 @@ export const useAppStore = defineStore('appData', {
                 produksiListenersUnsubs.push(unsubValue);
 
                 const handleChildError = (err) => {
-                    console.warn('Child listener error (produksi):', err?.message || err);
-                    if (required) this.isDataStale = true;
+                    console.warn(`Child listener error (produksi:${streamKind}):`, err?.message || err);
+                    this.isDataStale = true;
                 };
 
-                const unsubAdded = onChildAdded(
+                const onChildEvent = (childSnap) => {
+                    if (!initialSeeded) return;
+                    const item = this.normalizeProduksiItem(childSnap.val(), childSnap.key);
+                    if (!item) return;
+                    this.upsertProduksiRecord(item);
+                    if (masterListenersSettled && produksiMainStreamSettled && produksiLegacyStreamSettled && (this.dataError || this.isDataStale)) {
+                        this.markSyncRecoveredFromListener();
+                    } else {
+                        this.scheduleCacheSave();
+                    }
+                };
+
+                const unsubAdded = onChildAdded(targetQuery, onChildEvent, handleChildError);
+                const unsubChanged = onChildChanged(targetQuery, onChildEvent, handleChildError);
+                const unsubRemoved = onChildRemoved(
                     targetQuery,
                     (childSnap) => {
                         if (!initialSeeded) return;
-                        const item = this.normalizeProduksiItem(childSnap.val(), childSnap.key);
-                        if (!item) return;
-                        this.upsertProduksiRecord(item);
+                        const val = childSnap.val();
+                        this.removeProduksiRecord(childSnap.key, val?.ID);
                         this.scheduleCacheSave();
                     },
                     handleChildError
                 );
-
-                const unsubChanged = onChildChanged(
-                    targetQuery,
-                    (childSnap) => {
-                        if (!initialSeeded) return;
-                        const item = this.normalizeProduksiItem(childSnap.val(), childSnap.key);
-                        if (!item) return;
-                        this.upsertProduksiRecord(item);
-                        this.scheduleCacheSave();
-                    },
-                    handleChildError
-                );
-
-                produksiListenersUnsubs.push(unsubAdded, unsubChanged);
-
-                if (handleRemove) {
-                    const unsubRemoved = onChildRemoved(
-                        targetQuery,
-                        (childSnap) => {
-                            if (!initialSeeded) return;
-                            const val = childSnap.val();
-                            this.removeProduksiRecord(childSnap.key, val?.ID);
-                            this.scheduleCacheSave();
-                        },
-                        handleChildError
-                    );
-                    produksiListenersUnsubs.push(unsubRemoved);
-                }
+                produksiListenersUnsubs.push(unsubAdded, unsubChanged, unsubRemoved);
             });
 
             return promise;
         };
 
-        const seedAllPromise = Promise.all([
-            watchStreamQuery(mainQuery, { required: true, handleRemove: true }),
-            watchStreamQuery(legacyQuery, { required: true, handleRemove: true }),
-            watchStreamQuery(prosesQuery, { required: false, handleRemove: false })
-        ]).then(([mainEntries, legacyEntries, prosesEntries]) => {
-            const mainHasMoreRaw = mainEntries.length > targetLimit;
-            const mainSliced = mainHasMoreRaw ? mainEntries.slice(mainEntries.length - targetLimit) : mainEntries;
-            const mainOldestKey = mainSliced.length > 0 ? mainSliced[0][0] : '';
-            // Bila query tail terbaru sudah menjangkau key < TX-1791, berarti semua key modern TX-1791+ sudah termuat penuh
-            const mainHasMore = Boolean(mainHasMoreRaw && mainOldestKey >= TX_MODERN_PREFIX_START);
+        const mainReadyPromise = watchStreamQuery(mainQuery, 'main');
+        const legacyReadyPromise = watchStreamQuery(legacyQuery, 'legacy');
+        const allReadyPromise = Promise.all([mainReadyPromise, legacyReadyPromise]);
 
-            const legacyHasMore = legacyEntries.length > targetLimit;
-            const legacySliced = legacyHasMore ? legacyEntries.slice(legacyEntries.length - targetLimit) : legacyEntries;
-            const legacyOldestKey = legacySliced.length > 0 ? legacySliced[0][0] : '';
+        // Mencegah UnhandledRejection bila stream lain gagal atau timeout lebih dulu
+        mainReadyPromise.catch(() => {});
+        legacyReadyPromise.catch(() => {});
+        allReadyPromise.catch(() => {});
 
-            const mainItems = mainSliced.map(([, item]) => item);
-            const legacyItems = legacySliced.map(([, item]) => item);
-            const prosesItems = prosesEntries.map(([, item]) => item);
-
-            produksiCursor = {
-                mainOldestKey,
-                mainHasMore,
-                mainEarliestMs: this._computeEarliestValidDateMs(mainItems),
-                legacyOldestKey,
-                legacyHasMore,
-                legacyEarliestMs: this._computeEarliestValidDateMs(legacyItems)
-            };
-
-            const dedupMap = new Map();
-            for (const item of [...mainItems, ...legacyItems, ...prosesItems]) {
-                if (item && item.ID) dedupMap.set(item.ID, item);
-            }
-
-            this.appData.produksi = sortProduksiListByWaktuDesc(Array.from(dedupMap.values()));
-            this.hasMoreProduksi = Boolean(produksiCursor.mainHasMore || produksiCursor.legacyHasMore);
-        });
-
+        return {
+            mainReadyPromise,
+            legacyReadyPromise,
+            allReadyPromise
+        };
+    },
+    attachProduksiListenerAndWait(targetLimit = DEFAULT_PRODUKSI_LIMIT) {
+        const streams = this.startProduksiStreams(targetLimit);
         return this.withTimeout(
-            seedAllPromise,
+            streams.allReadyPromise,
             FIREBASE_TIMEOUT_MS,
             'Memuat transaksi ke Firebase habis waktu (timeout 15 detik). Periksa jaringan Anda lalu coba lagi.'
         );
     },
-    async syncFromFirebase({ force = false } = {}) {
+    async syncFromFirebase({ force = false, fromAutoRetry = false, retryDelays = SYNC_RETRY_DELAYS_MS } = {}) {
         if (inFlightInitialPromise && !force) {
             return await inFlightInitialPromise;
+        }
+        if (!fromAutoRetry) {
+            this.resetSyncRetryState();
         }
 
         const runSync = async () => {
             this.isSyncing = true;
             this.dataError = '';
             this.dataErrorCode = '';
+            const startedAt = Date.now();
             try {
-                // Tahap 1: Muat data kecil (pengaturan, users, & master layanan/pelanggan) lebih dulu
-                await this.attachMasterListenersAndWait();
+                // Paralelkan master + query produksi (main & legacy) dari awal; jangan tunggu Tahap 1 selesai
+                const masterPromise = this.attachMasterListenersAndWait();
+                const produksiStreams = this.startProduksiStreams(this.produksiLimit);
+                masterPromise.catch(() => {});
+
+                // Tampilkan Dashboard & daftar transaksi begitu master + slice main tiba
+                await this.withTimeout(
+                    Promise.all([masterPromise, produksiStreams.mainReadyPromise]),
+                    FIREBASE_TIMEOUT_MS,
+                    'Memuat data utama dari Firebase habis waktu (timeout 15 detik). Periksa jaringan Anda lalu coba lagi.'
+                );
+                this.applyPendingSyncQueueToAppData();
                 this.hasLoadedAnyData = true;
                 this.isLoading = false;
 
-                // Tahap 2: Muat transaksi terbaru terbatas (limitToLast) + listener per-record
-                await this.attachProduksiListenerAndWait(this.produksiLimit);
-                this.applyPendingSyncQueueToAppData();
-                this.hasFreshSync = true;
-                this.isUsingCache = false;
-                this.isDataStale = false;
-                this.isOffline = false;
-                this.dataError = '';
-                this.dataErrorCode = '';
-                this.saveLocalCache();
-                if ((this.syncQueue || []).length > 0) {
-                    this.flushSyncQueue();
-                }
+                // Sisa slice legacy melanjutkan tanpa menahan render awal
+                const remainingMs = Math.max(3000, FIREBASE_TIMEOUT_MS - (Date.now() - startedAt));
+                await this.withTimeout(
+                    produksiStreams.legacyReadyPromise,
+                    remainingMs,
+                    'Memuat transaksi lama ke Firebase habis waktu (timeout).'
+                );
+
+                this.markSyncRecoveredFromListener();
             } catch (error) {
                 console.error('Gagal memuat data dari Firebase RTDB:', error);
                 this.dataError = this.formatFirebaseDataError(error);
                 this.dataErrorCode = classifyErrorCode(error, { context: 'sync', isOffline: this.isOffline });
                 this.hasFreshSync = false;
+                if (masterListenersSettled || produksiMainStreamSettled) {
+                    this.hasLoadedAnyData = true;
+                }
                 if (this.hasLoadedAnyData) {
-                    // Tetap tampilkan data cache / Tahap 1 dengan indikator belum terbaru
+                    // Pertahankan data cache / partial + listener tetap terpasang agar data terlambat dapat masuk otomatis
                     this.isDataStale = true;
+                    this.scheduleAutoSyncRetry(error, retryDelays);
                 } else {
-                    this.cleanupRealtimeDataListeners();
+                    const scheduled = this.scheduleAutoSyncRetry(error, retryDelays);
+                    if (!scheduled) {
+                        this.cleanupRealtimeDataListeners();
+                    }
                 }
             } finally {
                 this.isLoading = false;
@@ -1429,19 +1562,17 @@ export const useAppStore = defineStore('appData', {
                     return;
                 }
 
-                // Listener aktif: verifikasi slice produksi terbaru + order Proses + pengaturan secara ringan
-                // dan hanya perbarui state/cache jika ada perubahan (tidak mengunduh ulang seluruh riwayat 700+ data)
+                // Listener aktif: verifikasi slice produksi terbaru + pengaturan secara ringan (hanya orderByKey)
                 this.isSyncing = true;
                 this.dataError = '';
                 this.dataErrorCode = '';
 
                 const verifyLimit = DEFAULT_PRODUKSI_LIMIT;
-                const [pengSnap, mainSnap, legacySnap, prosesSnap] = await this.withTimeout(
+                const [pengSnap, mainSnap, legacySnap] = await this.withTimeout(
                     Promise.all([
                         get(ref(database, 'appData/pengaturan')),
                         get(query(ref(database, 'appData/produksi'), orderByKey(), limitToLast(verifyLimit))),
-                        get(query(ref(database, 'appData/produksi'), orderByKey(), startAt('TX-0'), endAt(TX_LEGACY_PREFIX_END), limitToLast(verifyLimit))),
-                        get(query(ref(database, 'appData/produksi'), orderByChild('Status'), equalTo('Proses'), limitToLast(200))).catch(() => null)
+                        get(query(ref(database, 'appData/produksi'), orderByKey(), startAt('TX-0'), endAt(TX_LEGACY_PREFIX_END), limitToLast(verifyLimit)))
                     ]),
                     FIREBASE_TIMEOUT_MS,
                     'Refresh data timeout (15 detik). Data tetap berasal dari cache/listener.'
@@ -1453,7 +1584,6 @@ export const useAppStore = defineStore('appData', {
 
                 const mainEntries = this._extractSnapshotEntries(mainSnap);
                 const legacyEntries = this._extractSnapshotEntries(legacySnap);
-                const prosesEntries = this._extractSnapshotEntries(prosesSnap);
 
                 const pruneRanges = [];
                 if (mainEntries.length > 0) {
@@ -1471,8 +1601,7 @@ export const useAppStore = defineStore('appData', {
 
                 const mergedIncoming = [
                     ...mainEntries.map(([, item]) => item),
-                    ...legacyEntries.map(([, item]) => item),
-                    ...prosesEntries.map(([, item]) => item)
+                    ...legacyEntries.map(([, item]) => item)
                 ];
 
                 const didChange = this.mergeProduksiRecordsDiff(mergedIncoming, { pruneRanges });
@@ -1482,6 +1611,7 @@ export const useAppStore = defineStore('appData', {
                     this.scheduleCacheSave();
                 }
 
+                this.resetSyncRetryState();
                 this.isOffline = false;
                 this.isDataStale = false;
                 this.isUsingCache = false;
@@ -2470,6 +2600,323 @@ export const useAppStore = defineStore('appData', {
         return result.secureUrl;
     },
 
+    // ================= MIGRASI FOTO BASE64 -> CLOUDINARY (ADMIN, FASE 13) =================
+    async _fetchProduksiKeysForMigration(fbUser) {
+        if (typeof fetch !== 'function' || !firebaseConfig.databaseURL || !fbUser?.getIdToken) {
+            return null;
+        }
+        try {
+            const token = await fbUser.getIdToken();
+            const baseUrl = String(firebaseConfig.databaseURL).replace(/\/+$/, '');
+            const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
+            const timerId = controller ? setTimeout(() => controller.abort(), FIREBASE_TIMEOUT_MS) : null;
+            try {
+                const res = await fetch(`${baseUrl}/appData/produksi.json?shallow=true&auth=${encodeURIComponent(token)}`, {
+                    cache: 'no-store',
+                    signal: controller ? controller.signal : undefined
+                });
+                if (!res || !res.ok) return null;
+                const json = await res.json();
+                if (json === null) return [];
+                if (!json || typeof json !== 'object' || Array.isArray(json)) return null;
+                const entries = Object.entries(json);
+                if (entries.length > 0 && entries.some(([, v]) => v !== true && typeof v !== 'boolean')) {
+                    return null;
+                }
+                return entries.map(([k]) => k).sort();
+            } finally {
+                if (timerId) clearTimeout(timerId);
+            }
+        } catch (_) {
+            return null;
+        }
+    },
+    async _migrateSingleProduksiPhotoRecord(fbKey, knownRawFotoOrItem = undefined, { isRetry = false } = {}) {
+        let rawFoto = '';
+        let recordId = fbKey;
+
+        if (knownRawFotoOrItem !== undefined) {
+            if (knownRawFotoOrItem && typeof knownRawFotoOrItem === 'object') {
+                rawFoto = String(knownRawFotoOrItem.Foto || '').trim();
+                recordId = String(knownRawFotoOrItem.ID || fbKey);
+            } else {
+                rawFoto = String(knownRawFotoOrItem || '').trim();
+            }
+        } else {
+            const fotoSnap = await this.withTimeout(
+                get(ref(database, `appData/produksi/${fbKey}/Foto`)),
+                FIREBASE_TIMEOUT_MS,
+                'Timeout membaca foto transaksi dari Firebase.'
+            );
+            rawFoto = fotoSnap && fotoSnap.exists() ? String(fotoSnap.val() || '').trim() : '';
+        }
+
+        if (!rawFoto) {
+            if (!isRetry) this.photoMigration.noPhotoCount += 1;
+            return { outcome: 'no_photo' };
+        }
+        if (!isBase64PhotoValue(rawFoto)) {
+            if (!isRetry && isRemotePhotoUrl(rawFoto)) {
+                this.photoMigration.skippedUrlCount += 1;
+            } else if (!isRetry) {
+                this.photoMigration.noPhotoCount += 1;
+            }
+            if (isRetry) {
+                this.photoMigration.failedItems = (this.photoMigration.failedItems || []).filter(f => f && f.key !== fbKey);
+            }
+            return { outcome: 'skipped_url' };
+        }
+
+        const beforeBytes = measureUtf8Bytes(rawFoto);
+        const alreadyInFailed = (this.photoMigration.failedItems || []).some(f => f && f.key === fbKey);
+        if (!isRetry && !alreadyInFailed) {
+            this.photoMigration.legacyFoundCount += 1;
+        }
+
+        try {
+            const secureUrl = await this.uploadTransactionPhoto(rawFoto, recordId);
+            if (!isRemotePhotoUrl(secureUrl)) {
+                throw new Error('URL hasil upload Cloudinary tidak valid.');
+            }
+            await this.withTimeout(
+                update(ref(database, `appData/produksi/${fbKey}`), { Foto: secureUrl }),
+                WRITE_TIMEOUT_MS,
+                'Timeout menyimpan URL foto ke Firebase.'
+            );
+
+            // Hanya perbarui state memori setelah RTDB terkonfirmasi tersimpan
+            const memIdx = (this.appData.produksi || []).findIndex(r => r && (r.ID === recordId || r.ID === fbKey));
+            if (memIdx !== -1) {
+                const updatedList = [...this.appData.produksi];
+                updatedList[memIdx] = {
+                    ...updatedList[memIdx],
+                    Foto: secureUrl
+                };
+                this.appData.produksi = updatedList;
+            }
+
+            this.photoMigration.migratedCount += 1;
+            this.photoMigration.bytesBefore += beforeBytes;
+            this.photoMigration.bytesAfter += measureUtf8Bytes(secureUrl);
+            this.photoMigration.failedItems = (this.photoMigration.failedItems || []).filter(f => f && f.key !== fbKey);
+            return { outcome: 'migrated', secureUrl };
+        } catch (err) {
+            const errMsg = err?.message || 'Gagal upload atau menyimpan URL foto.';
+            const filtered = (this.photoMigration.failedItems || []).filter(f => f && f.key !== fbKey);
+            filtered.push({ key: fbKey, id: recordId, error: errMsg });
+            this.photoMigration.failedItems = filtered;
+            return { outcome: 'failed', error: errMsg };
+        }
+    },
+    pausePhotoMigration() {
+        photoMigrationPauseRequested = true;
+        if (this.photoMigration.status === 'running') {
+            this.photoMigration.status = 'paused';
+            this.photoMigration.updatedAt = Date.now();
+            savePhotoMigrationState(this.photoMigration);
+        }
+    },
+    resetPhotoMigrationProgress() {
+        if (inFlightPhotoMigrationPromise || this.photoMigration.status === 'running') return;
+        this.photoMigration = createDefaultPhotoMigrationState();
+        clearPhotoMigrationState();
+    },
+    async startPhotoMigration({ resume = true, batchSize = PHOTO_MIGRATION_BATCH_SIZE } = {}) {
+        if (this.normalizeUserRole(this.currentUser?.Role) !== 'ADMIN') {
+            throw new Error('Hanya Admin yang dapat menjalankan migrasi foto ke Cloudinary.');
+        }
+        if (inFlightPhotoMigrationPromise) {
+            return await inFlightPhotoMigrationPromise;
+        }
+        const fbUser = auth.currentUser || this.firebaseUser;
+        if (!fbUser) {
+            throw new Error('Sesi Admin belum terautentikasi ke Firebase.');
+        }
+        if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+            throw new Error('Koneksi internet sedang offline. Hubungkan internet terlebih dahulu.');
+        }
+
+        const effectiveBatchSize = Math.max(1, Number(batchSize) || PHOTO_MIGRATION_BATCH_SIZE);
+        const runMigration = async () => {
+            photoMigrationPauseRequested = false;
+            const shouldReset = !resume || this.photoMigration.status === 'completed';
+            if (shouldReset) {
+                this.photoMigration = {
+                    ...createDefaultPhotoMigrationState(),
+                    status: 'running',
+                    startedAt: Date.now(),
+                    updatedAt: Date.now()
+                };
+            } else {
+                this.photoMigration.status = 'running';
+                this.photoMigration.lastError = '';
+                if (!this.photoMigration.startedAt) {
+                    this.photoMigration.startedAt = Date.now();
+                }
+                this.photoMigration.updatedAt = Date.now();
+            }
+            savePhotoMigrationState(this.photoMigration);
+
+            const yieldFrame = () => new Promise(resolve => setTimeout(resolve, 25));
+
+            try {
+                const shallowKeys = await this._fetchProduksiKeysForMigration(fbUser);
+
+                if (Array.isArray(shallowKeys)) {
+                    this.photoMigration.totalRecords = shallowKeys.length;
+                    const cursor = this.photoMigration.lastCursorKey;
+                    const pendingKeys = cursor ? shallowKeys.filter(k => k > cursor) : shallowKeys;
+                    if (cursor) {
+                        this.photoMigration.scannedCount = Math.max(
+                            this.photoMigration.scannedCount,
+                            shallowKeys.length - pendingKeys.length
+                        );
+                    }
+                    savePhotoMigrationState(this.photoMigration);
+
+                    for (let i = 0; i < pendingKeys.length; i += effectiveBatchSize) {
+                        if (photoMigrationPauseRequested) break;
+                        const batch = pendingKeys.slice(i, i + effectiveBatchSize);
+
+                        for (const fbKey of batch) {
+                            if (photoMigrationPauseRequested) break;
+                            if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+                                this.photoMigration.status = 'paused';
+                                this.photoMigration.lastError = 'Koneksi terputus di tengah migrasi. Tekan Lanjutkan saat online kembali.';
+                                this.photoMigration.updatedAt = Date.now();
+                                savePhotoMigrationState(this.photoMigration);
+                                return this.photoMigration;
+                            }
+
+                            await this._migrateSingleProduksiPhotoRecord(fbKey);
+                            this.photoMigration.scannedCount += 1;
+                            this.photoMigration.lastCursorKey = fbKey;
+                            this.photoMigration.updatedAt = Date.now();
+                        }
+
+                        savePhotoMigrationState(this.photoMigration);
+                        if (!photoMigrationPauseRequested) {
+                            await yieldFrame();
+                        }
+                    }
+                } else {
+                    // Fallback chunked orderByKey() bila shallow REST endpoint tidak tersedia
+                    let cursorKey = this.photoMigration.lastCursorKey || '';
+                    while (!photoMigrationPauseRequested) {
+                        if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+                            this.photoMigration.status = 'paused';
+                            this.photoMigration.lastError = 'Koneksi terputus di tengah migrasi. Tekan Lanjutkan saat online kembali.';
+                            this.photoMigration.updatedAt = Date.now();
+                            savePhotoMigrationState(this.photoMigration);
+                            return this.photoMigration;
+                        }
+
+                        const chunkQuery = cursorKey
+                            ? query(ref(database, 'appData/produksi'), orderByKey(), startAfter(cursorKey), limitToFirst(effectiveBatchSize))
+                            : query(ref(database, 'appData/produksi'), orderByKey(), limitToFirst(effectiveBatchSize));
+                        const snap = await this.withTimeout(
+                            get(chunkQuery),
+                            FIREBASE_TIMEOUT_MS,
+                            'Timeout membaca batch foto transaksi dari Firebase.'
+                        );
+                        const entries = this._extractSnapshotEntries(snap);
+                        if (entries.length === 0) break;
+
+                        for (const [fbKey, item] of entries) {
+                            if (photoMigrationPauseRequested) break;
+                            await this._migrateSingleProduksiPhotoRecord(fbKey, item);
+                            cursorKey = fbKey;
+                            this.photoMigration.scannedCount += 1;
+                            this.photoMigration.totalRecords = Math.max(this.photoMigration.totalRecords, this.photoMigration.scannedCount);
+                            this.photoMigration.lastCursorKey = fbKey;
+                            this.photoMigration.updatedAt = Date.now();
+                        }
+
+                        savePhotoMigrationState(this.photoMigration);
+                        if (photoMigrationPauseRequested || entries.length < effectiveBatchSize) {
+                            break;
+                        }
+                        await yieldFrame();
+                    }
+                }
+
+                if (photoMigrationPauseRequested) {
+                    this.photoMigration.status = 'paused';
+                } else {
+                    this.photoMigration.status = 'completed';
+                    this.photoMigration.completedAt = Date.now();
+                }
+                this.photoMigration.updatedAt = Date.now();
+                savePhotoMigrationState(this.photoMigration);
+                this.scheduleCacheSave();
+                return this.photoMigration;
+            } catch (err) {
+                console.error('Migrasi foto lama ke Cloudinary gagal:', err);
+                this.photoMigration.status = 'error';
+                this.photoMigration.lastError = err?.message || 'Terjadi kesalahan saat migrasi foto.';
+                this.photoMigration.updatedAt = Date.now();
+                savePhotoMigrationState(this.photoMigration);
+                throw err;
+            } finally {
+                photoMigrationPauseRequested = false;
+                inFlightPhotoMigrationPromise = null;
+            }
+        };
+
+        inFlightPhotoMigrationPromise = runMigration();
+        return await inFlightPhotoMigrationPromise;
+    },
+    async retryFailedPhotoMigrations(batchSize = PHOTO_MIGRATION_BATCH_SIZE) {
+        if (this.normalizeUserRole(this.currentUser?.Role) !== 'ADMIN') {
+            throw new Error('Hanya Admin yang dapat mengulang migrasi foto yang gagal.');
+        }
+        if (inFlightPhotoMigrationPromise) {
+            return await inFlightPhotoMigrationPromise;
+        }
+        const targets = [...(this.photoMigration.failedItems || [])];
+        if (targets.length === 0) return this.photoMigration;
+        if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+            throw new Error('Koneksi internet sedang offline.');
+        }
+
+        const effectiveBatchSize = Math.max(1, Number(batchSize) || PHOTO_MIGRATION_BATCH_SIZE);
+        const runRetry = async () => {
+            photoMigrationPauseRequested = false;
+            const prevStatus = this.photoMigration.status;
+            this.photoMigration.status = 'running';
+            this.photoMigration.lastError = '';
+            savePhotoMigrationState(this.photoMigration);
+            try {
+                for (let i = 0; i < targets.length; i += effectiveBatchSize) {
+                    if (photoMigrationPauseRequested) break;
+                    const batch = targets.slice(i, i + effectiveBatchSize);
+                    for (const item of batch) {
+                        if (photoMigrationPauseRequested) break;
+                        await this._migrateSingleProduksiPhotoRecord(item.key, undefined, { isRetry: true });
+                        this.photoMigration.updatedAt = Date.now();
+                    }
+                    savePhotoMigrationState(this.photoMigration);
+                    if (!photoMigrationPauseRequested) {
+                        await new Promise(resolve => setTimeout(resolve, 25));
+                    }
+                }
+                this.photoMigration.status = photoMigrationPauseRequested
+                    ? 'paused'
+                    : (prevStatus === 'completed' || this.photoMigration.totalRecords <= this.photoMigration.scannedCount ? 'completed' : 'paused');
+                this.photoMigration.updatedAt = Date.now();
+                savePhotoMigrationState(this.photoMigration);
+                this.scheduleCacheSave();
+                return this.photoMigration;
+            } finally {
+                photoMigrationPauseRequested = false;
+                inFlightPhotoMigrationPromise = null;
+            }
+        };
+
+        inFlightPhotoMigrationPromise = runRetry();
+        return await inFlightPhotoMigrationPromise;
+    },
+
     // ================= AUTH & USER SECURITY (FASE 2) =================
     usernameToSyntheticEmail(username) {
         const slug = String(username || '').trim().toLowerCase().replace(/[^a-z0-9._-]/g, '');
@@ -2982,7 +3429,8 @@ export const useAppStore = defineStore('appData', {
             this.isMigratingAuth = false;
         }
     },
-    async logoutUser(reason = '', { preserveCache = false } = {}) {
+    async logoutUser(reason = '') {
+        photoMigrationPauseRequested = true;
         if (activeUsersWatcherUnsubscribe) {
             activeUsersWatcherUnsubscribe();
             activeUsersWatcherUnsubscribe = null;
@@ -2995,10 +3443,9 @@ export const useAppStore = defineStore('appData', {
         }
         this.firebaseUser = null;
         this.clearCurrentUserSession(reason);
-        // clearLocalCache() HANYA dipanggil saat user logout secara eksplisit dari tombol Keluar
-        if (!preserveCache) {
-            this.clearLocalCache();
-        }
+        // Bersihkan hanya state di memori agar akun berbeda tidak melihat data akun sebelumnya,
+        // namun pertahankan cache terlabel UID di localStorage agar login ulang user yang sama tampil instan.
+        this.resetInMemoryDataOnLogout();
     },
     async createFirebaseAuthUser(username, password) {
         const internalAuthEmail = this.usernameToSyntheticEmail(username);

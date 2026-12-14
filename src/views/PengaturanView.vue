@@ -4,6 +4,7 @@ import { useAppStore } from '../stores/useAppStore';
 import { Capacitor } from '@capacitor/core';
 import { App as CapacitorApp } from '@capacitor/app';
 import { DEFAULT_CLOUDINARY_CLOUD_NAME, DEFAULT_CLOUDINARY_UPLOAD_PRESET } from '../utils/cloudinary';
+import { formatByteSize } from '../utils/photoMigration';
 
 const store = useAppStore();
 
@@ -137,6 +138,51 @@ const handleImageUpload = (event) => {
 const clearLogo = () => {
     formData.value.logo = '';
     logoError.value = '';
+};
+
+const isAdminUser = computed(() => store.normalizeUserRole(store.currentUser?.Role) === 'ADMIN');
+const migration = computed(() => store.photoMigration || {});
+const migrationActionError = ref('');
+
+const migrationPercent = computed(() => {
+    const total = Number(migration.value.totalRecords) || 0;
+    const scanned = Number(migration.value.scannedCount) || 0;
+    if (total <= 0) {
+        return migration.value.status === 'completed' ? 100 : 0;
+    }
+    return Math.min(100, Math.round((scanned / total) * 100));
+});
+
+const migrationStatusMeta = computed(() => {
+    const st = migration.value.status;
+    if (st === 'running') return { text: 'Sedang Berjalan', cls: 'badge-brand' };
+    if (st === 'paused') return { text: 'Dijeda', cls: 'badge-warning' };
+    if (st === 'completed') return { text: 'Selesai', cls: 'badge-success' };
+    if (st === 'error') return { text: 'Terhenti / Error', cls: 'badge-danger' };
+    return { text: 'Siap', cls: 'bg-surface-muted text-muted border-line' };
+});
+
+const handleStartOrResumeMigration = async (resume = true) => {
+    migrationActionError.value = '';
+    try {
+        await store.startPhotoMigration({ resume });
+    } catch (err) {
+        migrationActionError.value = err?.message || 'Gagal menjalankan migrasi foto.';
+    }
+};
+
+const handlePauseMigration = () => {
+    migrationActionError.value = '';
+    store.pausePhotoMigration();
+};
+
+const handleRetryFailedMigration = async () => {
+    migrationActionError.value = '';
+    try {
+        await store.retryFailedPhotoMigrations();
+    } catch (err) {
+        migrationActionError.value = err?.message || 'Gagal mengulang foto yang gagal.';
+    }
 };
 
 const saveSettings = async () => {
@@ -364,6 +410,111 @@ const saveSettings = async () => {
                             </div>
                         </div>
                     </div>
+                </div>
+            </div>
+
+            <!-- Migrasi Foto Lama ke Cloudinary (Khusus Admin) -->
+            <div v-if="isAdminUser" id="photo-migration-card" class="ui-card p-6 sm:p-7">
+                <div class="flex flex-wrap items-center justify-between gap-2 mb-2">
+                    <h3 class="text-lg font-bold text-ink flex items-center gap-2.5">
+                        <span class="ui-icon-chip bg-brand-700"><i class="ph-fill ph-images"></i></span> Migrasi Foto Lama ke Cloudinary
+                    </h3>
+                    <span :class="['badge-chip text-[0.625rem]', migrationStatusMeta.cls]">
+                        {{ migrationStatusMeta.text }}
+                    </span>
+                </div>
+                <p class="text-xs font-medium text-muted leading-relaxed mb-4">
+                    Memindahkan foto transaksi lama (format base64) di Firebase ke URL Cloudinary (<code class="px-1.5 py-0.5 bg-surface-muted rounded text-ink font-mono">{{ formData.cloudinaryCloudName }}</code> / <code class="px-1.5 py-0.5 bg-surface-muted rounded text-ink font-mono">{{ formData.cloudinaryUploadPreset }}</code>) per batch kecil tanpa memblokir UI. Record yang sudah berupa URL dilewati otomatis, dan foto gagal tidak akan diubah atau hilang.
+                </p>
+
+                <div v-if="migration.totalRecords > 0 || migration.scannedCount > 0 || migration.status !== 'idle'" class="mb-4 space-y-3">
+                    <div class="flex flex-wrap items-center justify-between gap-2 text-xs font-bold text-ink-body num-tabular">
+                        <span>Dipindai: {{ migration.scannedCount }} dari {{ migration.totalRecords || '?' }} transaksi</span>
+                        <span class="text-brand-700">{{ migrationPercent }}%</span>
+                    </div>
+                    <div class="w-full h-2.5 bg-surface-muted rounded-full overflow-hidden border border-line">
+                        <div class="bg-brand-700 h-full transition-[width] duration-200 ease-smooth" :style="{ width: migrationPercent + '%' }"></div>
+                    </div>
+
+                    <div class="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+                        <div class="bg-surface-subtle border border-line rounded-xl p-2.5">
+                            <p class="text-[0.625rem] font-extrabold text-muted uppercase">Dimigrasi</p>
+                            <p class="text-base font-black text-brand-700 num-tabular">{{ migration.migratedCount }}</p>
+                        </div>
+                        <div class="bg-surface-subtle border border-line rounded-xl p-2.5">
+                            <p class="text-[0.625rem] font-extrabold text-muted uppercase">Foto Base64</p>
+                            <p class="text-base font-black text-ink num-tabular">{{ migration.legacyFoundCount }}</p>
+                        </div>
+                        <div class="bg-surface-subtle border border-line rounded-xl p-2.5">
+                            <p class="text-[0.625rem] font-extrabold text-muted uppercase">URL Dilewati</p>
+                            <p class="text-base font-black text-ink-body num-tabular">{{ migration.skippedUrlCount }}</p>
+                        </div>
+                        <div class="bg-surface-subtle border border-line rounded-xl p-2.5">
+                            <p class="text-[0.625rem] font-extrabold text-muted uppercase">Gagal</p>
+                            <p :class="['text-base font-black num-tabular', (migration.failedItems || []).length > 0 ? 'text-danger-700' : 'text-ink-body']">
+                                {{ (migration.failedItems || []).length }}
+                            </p>
+                        </div>
+                    </div>
+
+                    <div v-if="migration.bytesBefore > 0 || migration.migratedCount > 0" class="px-3.5 py-2.5 rounded-xl bg-brand-50 border border-brand-200 text-xs font-bold text-brand-800 num-tabular flex flex-wrap items-center justify-between gap-2">
+                        <span>Penyusutan payload terukur:</span>
+                        <span>{{ formatByteSize(migration.bytesBefore) }} → {{ formatByteSize(migration.bytesAfter) }} (Hemat {{ formatByteSize(Math.max(0, migration.bytesBefore - migration.bytesAfter)) }})</span>
+                    </div>
+                </div>
+
+                <div v-if="migrationActionError || migration.lastError" class="mb-4 p-3 rounded-xl bg-danger-50 border border-danger-200 text-danger-700 text-xs font-bold flex items-start gap-2">
+                    <i class="ph-bold ph-warning-circle text-sm shrink-0 mt-0.5"></i>
+                    <span>{{ migrationActionError || migration.lastError }}</span>
+                </div>
+
+                <div class="flex flex-wrap items-center gap-2.5">
+                    <button
+                        v-if="migration.status === 'running'"
+                        type="button"
+                        @click="handlePauseMigration"
+                        class="min-h-[44px] px-4 py-2.5 bg-warning-700 hover:bg-warning-800 text-white text-xs font-bold rounded-xl shadow-xs active:scale-[0.98] transition-[background-color,transform] duration-150 inline-flex items-center gap-2"
+                    >
+                        <i class="ph-bold ph-pause"></i> Jeda Migrasi
+                    </button>
+
+                    <button
+                        v-else-if="migration.status === 'paused' || (migration.status === 'error' && migration.lastCursorKey)"
+                        type="button"
+                        @click="handleStartOrResumeMigration(true)"
+                        class="min-h-[44px] px-4 py-2.5 bg-brand-700 hover:bg-brand-800 text-white text-xs font-bold rounded-xl shadow-xs active:scale-[0.98] transition-[background-color,transform] duration-150 inline-flex items-center gap-2"
+                    >
+                        <i class="ph-bold ph-play"></i> Lanjutkan Migrasi
+                    </button>
+
+                    <button
+                        v-else
+                        id="btn-start-photo-migration"
+                        type="button"
+                        @click="handleStartOrResumeMigration(false)"
+                        class="min-h-[44px] px-4 py-2.5 bg-brand-700 hover:bg-brand-800 text-white text-xs font-bold rounded-xl shadow-xs active:scale-[0.98] transition-[background-color,transform] duration-150 inline-flex items-center gap-2"
+                    >
+                        <i class="ph-bold ph-cloud-arrow-up"></i>
+                        {{ migration.status === 'completed' ? 'Pindai Ulang (Idempoten)' : 'Migrasi Foto Lama ke Cloudinary' }}
+                    </button>
+
+                    <button
+                        v-if="migration.status !== 'running' && (migration.status === 'paused' || (migration.status === 'error' && migration.lastCursorKey))"
+                        type="button"
+                        @click="handleStartOrResumeMigration(false)"
+                        class="min-h-[44px] px-4 py-2.5 bg-surface-muted hover:bg-line text-ink-body text-xs font-bold rounded-xl active:scale-[0.98] transition-[background-color,transform] duration-150 inline-flex items-center gap-2"
+                    >
+                        <i class="ph-bold ph-arrows-clockwise"></i> Pindai Ulang Semua
+                    </button>
+
+                    <button
+                        v-if="migration.status !== 'running' && (migration.failedItems || []).length > 0"
+                        type="button"
+                        @click="handleRetryFailedMigration"
+                        class="min-h-[44px] px-4 py-2.5 bg-danger-50 hover:bg-danger-100 border border-danger-200 text-danger-700 text-xs font-bold rounded-xl active:scale-[0.98] transition-[background-color,transform] duration-150 inline-flex items-center gap-2"
+                    >
+                        <i class="ph-bold ph-arrow-counter-clockwise"></i> Coba Ulang Gagal ({{ (migration.failedItems || []).length }})
+                    </button>
                 </div>
             </div>
             

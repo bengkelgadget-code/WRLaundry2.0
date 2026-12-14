@@ -42,18 +42,31 @@ const findTopmostOpenModalCloseButton = () => {
 };
 
 watch(
-  () => [store.isOffline, store.isDataStale, store.dataError],
-  ([offline, stale, err]) => {
-    if (offline || stale || err) {
+  () => [store.isOffline, store.isDataStale, store.dataError, store.isAutoRetryingSync, store.syncRetryExhausted],
+  ([offline, stale, err, retrying, exhausted]) => {
+    if (offline || stale || err || retrying || exhausted) {
       pillDismissed.value = false;
     }
   }
 );
 
+const isRetryingStatus = computed(() => {
+  return Boolean(
+    !store.isOffline &&
+    !store.hasFreshSync &&
+    (store.isAutoRetryingSync || (store.isSyncing && store.dataError))
+  );
+});
+
+const isExhaustedErrorPill = computed(() => {
+  return Boolean(!store.isOffline && !store.hasFreshSync && store.dataError && store.syncRetryExhausted && !isRetryingStatus.value);
+});
+
 const staleStatusText = computed(() => {
   if (store.isOffline) return 'Offline — data mungkin belum terbaru';
-  if (store.dataError) return 'Gagal sinkron — data mungkin belum terbaru';
-  if (store.isDataStale) {
+  if (isRetryingStatus.value) return 'Sedang memuat data...';
+  if (isExhaustedErrorPill.value) return 'Gagal sinkron — data mungkin belum terbaru';
+  if (store.isDataStale && !store.hasFreshSync) {
     if (store.cacheSavedAt) {
       const mins = Math.max(1, Math.floor((Date.now() - store.cacheSavedAt) / 60000));
       return `Cache ${mins} mnt lalu — belum tersinkron`;
@@ -66,10 +79,11 @@ const staleStatusText = computed(() => {
 const showStatusPill = computed(() => {
   if (store.isLoading || (store.dataError && !store.hasLoadedAnyData)) return false;
   if (!(store.firebaseUser || store.currentUser) || pillDismissed.value) return false;
-  // Sembunyikan pill saat sinkronisasi latar berjalan normal agar tidak mengganggu saat buka ulang
   if (store.isOffline) return true;
-  if (store.isSyncing) return false;
-  return Boolean(store.dataError || store.isDataStale);
+  if (isRetryingStatus.value) return true;
+  // Sembunyikan pill saat sinkronisasi latar awal berjalan normal atau data sudah segar
+  if (store.isSyncing || store.hasFreshSync) return false;
+  return Boolean(isExhaustedErrorPill.value || store.isDataStale);
 });
 
 const retryInitialLoad = () => {
@@ -213,25 +227,42 @@ onMounted(async () => {
       </div>
     </div>
 
-    <!-- INDIKATOR NON-BLOKING CACHE / OFFLINE / ERROR (TIDAK TAMPIL SAAT SYNC LATAR NORMAL) -->
+    <!-- INDIKATOR NON-BLOKING CACHE / OFFLINE / RETRY / ERROR -->
     <div
       v-if="showStatusPill"
+      id="status-sync-pill"
       class="fixed bottom-3 left-1/2 -translate-x-1/2 z-[95] flex items-center gap-2 px-3.5 py-2 rounded-full shadow-md border text-[11px] font-semibold max-w-[92vw]"
-      :class="store.dataError ? 'bg-danger-50 text-danger-800 border-danger-200' : 'bg-warning-50 text-warning-800 border-warning-200'"
+      :class="isRetryingStatus
+        ? 'bg-brand-50 text-brand-800 border-brand-200'
+        : isExhaustedErrorPill
+          ? 'bg-danger-50 text-danger-800 border-danger-200'
+          : 'bg-warning-50 text-warning-800 border-warning-200'"
     >
-      <i :class="['ph-bold shrink-0', store.isOffline ? 'ph-wifi-slash text-warning-700' : 'ph-warning-circle text-danger-700']"></i>
+      <i
+        :class="[
+          'ph-bold shrink-0',
+          isRetryingStatus
+            ? 'ph-spinner animate-spin text-brand-700'
+            : store.isOffline
+              ? 'ph-wifi-slash text-warning-700'
+              : isExhaustedErrorPill
+                ? 'ph-warning-circle text-danger-700'
+                : 'ph-clock-countdown text-warning-700'
+        ]"
+      ></i>
       <span class="truncate">{{ staleStatusText }}</span>
       <button
+        v-if="!isRetryingStatus"
         @click="retryBackgroundSync"
         class="ml-1 px-2.5 py-1 rounded-full text-white font-bold text-[10px] shrink-0 active:scale-[0.98] transition-[background-color,transform] duration-150"
-        :class="store.dataError ? 'bg-danger-700 hover:bg-danger-800' : 'bg-warning-700 hover:bg-warning-800'"
+        :class="isExhaustedErrorPill ? 'bg-danger-700 hover:bg-danger-800' : 'bg-warning-700 hover:bg-warning-800'"
       >
         Coba Lagi
       </button>
       <button
         @click="pillDismissed = true"
         class="w-7 h-7 flex items-center justify-center rounded-full hover:bg-black/5 shrink-0 transition-colors duration-150"
-        :class="store.dataError ? 'text-danger-800' : 'text-warning-800'"
+        :class="isRetryingStatus ? 'text-brand-800' : isExhaustedErrorPill ? 'text-danger-800' : 'text-warning-800'"
         title="Tutup"
       >
         <i class="ph-bold ph-x text-xs"></i>
