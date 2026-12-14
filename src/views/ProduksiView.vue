@@ -22,6 +22,9 @@ const filterPayment = ref('all');
 
 watch([filterType, filterMonth, filterDate, filterPayment], () => {
     currentPage.value = 1;
+    selectedRows.value = [];
+    bulkStatus.value = '';
+    bulkPembayaran.value = '';
 });
 
 // Bulk Actions State
@@ -44,6 +47,8 @@ const isAllSelected = computed({
 
 watch(searchQuery, () => {
     selectedRows.value = []; // Clear selection when search changes to prevent applying bulk action to hidden items
+    bulkStatus.value = '';
+    bulkPembayaran.value = '';
 });
 
 const applyBulkUpdate = async () => {
@@ -319,25 +324,44 @@ const handleModalEdit = (data) => {
                             </select>
                         </div>
 
-                        <!-- Divider if both are present -->
-                        <div v-if="selectedRows.length > 0" class="w-px h-6 bg-line hidden sm:block mx-1"></div>
+                        <!-- Divider -->
+                        <div class="w-px h-6 bg-line hidden sm:block mx-1"></div>
 
-                        <!-- Bulk Actions -->
-                        <template v-if="selectedRows.length > 0">
-                            <span class="text-xs font-bold text-ink-body whitespace-nowrap bg-surface-muted px-2.5 py-2 rounded-xl border border-line num-tabular">{{ selectedRows.length }} dipilih</span>
-                            <select v-model="bulkStatus" class="min-h-[44px] text-[0.8125rem] font-semibold border border-line rounded-xl bg-surface text-ink-body focus:border-brand-500 focus:ring-2 focus:ring-brand-100 outline-none cursor-pointer shadow-xs px-2.5">
+                        <!-- Bulk Actions (Selalu Terlihat) -->
+                        <div id="bulk-action-bar" class="flex items-center gap-2 flex-wrap">
+                            <span
+                                id="bulk-selection-status"
+                                class="text-xs font-bold whitespace-nowrap px-2.5 py-2 rounded-xl border num-tabular"
+                                :class="selectedRows.length > 0 ? 'text-brand-700 bg-brand-50 border-brand-200' : 'text-muted bg-surface-subtle border-line'"
+                            >
+                                {{ selectedRows.length > 0 ? `${selectedRows.length} dipilih` : 'Pilih transaksi untuk ubah massal' }}
+                            </span>
+                            <select
+                                v-model="bulkStatus"
+                                :disabled="selectedRows.length === 0"
+                                class="min-h-[44px] text-[0.8125rem] font-semibold border border-line rounded-xl bg-surface text-ink-body focus:border-brand-500 focus:ring-2 focus:ring-brand-100 outline-none cursor-pointer shadow-xs px-2.5 disabled:opacity-50 disabled:cursor-not-allowed"
+                            >
                                 <option value="" disabled selected>Ubah Status...</option>
                                 <option v-for="s in TX_STATUSES" :key="s" :value="s">{{ s }}</option>
                             </select>
-                            <select v-model="bulkPembayaran" class="min-h-[44px] text-[0.8125rem] font-semibold border border-line rounded-xl bg-surface text-ink-body focus:border-brand-500 focus:ring-2 focus:ring-brand-100 outline-none cursor-pointer shadow-xs px-2.5">
+                            <select
+                                v-model="bulkPembayaran"
+                                :disabled="selectedRows.length === 0"
+                                class="min-h-[44px] text-[0.8125rem] font-semibold border border-line rounded-xl bg-surface text-ink-body focus:border-brand-500 focus:ring-2 focus:ring-brand-100 outline-none cursor-pointer shadow-xs px-2.5 disabled:opacity-50 disabled:cursor-not-allowed"
+                            >
                                 <option value="" disabled selected>Ubah Bayar...</option>
                                 <option value="Lunas">Lunas</option>
                                 <option value="Belum Lunas">Belum Lunas</option>
                             </select>
-                            <button @click="applyBulkUpdate" :disabled="!bulkStatus && !bulkPembayaran" class="shrink-0 min-h-[44px] bg-ink hover:bg-ink-secondary text-white text-[0.8125rem] font-bold px-4 rounded-xl transition-[background-color,transform] duration-150 ease-smooth flex items-center justify-center whitespace-nowrap active:scale-[0.98] shadow-xs disabled:opacity-50">
+                            <button
+                                id="btn-apply-bulk"
+                                @click="applyBulkUpdate"
+                                :disabled="selectedRows.length === 0 || (!bulkStatus && !bulkPembayaran)"
+                                class="shrink-0 min-h-[44px] bg-ink hover:bg-ink-secondary text-white text-[0.8125rem] font-bold px-4 rounded-xl transition-[background-color,transform] duration-150 ease-smooth flex items-center justify-center whitespace-nowrap active:scale-[0.98] shadow-xs disabled:opacity-50 disabled:cursor-not-allowed"
+                            >
                                 Terapkan
                             </button>
-                        </template>
+                        </div>
                     </div>
 
                     <!-- Search and Add -->
