@@ -301,7 +301,6 @@ const startScan = async () => {
                         <div v-if="store.connectedPrinter" class="absolute -top-1 -right-1 w-3.5 h-3.5 bg-success-500 border-2 border-brand-700 rounded-full"></div>
                     </button>
                     <button
-                        v-if="String(store.currentUser?.Role || '').toUpperCase() === 'ADMIN'"
                         id="btn-pos-settings"
                         @click="router.push('/admin/pengaturan')"
                         title="Pengaturan Aplikasi"

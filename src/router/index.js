@@ -53,6 +53,10 @@ const router = createRouter({
   ]
 });
 
+const isStaffAllowedRoute = (to) => {
+  return to?.path === '/admin/staff' || to?.path === '/admin/pengaturan';
+};
+
 // Setup Firebase Auth guard (default-deny; localStorage TIDAK pernah dipercaya sebagai otorisasi permanen)
 router.beforeEach(async (to, from) => {
   const { useAppStore } = await import('../stores/useAppStore');
@@ -78,7 +82,7 @@ router.beforeEach(async (to, from) => {
       if (to.name === 'login' || to.path === '/') {
         return cachedRole === 'STAFF' ? '/admin/staff' : '/admin';
       }
-      if (cachedRole === 'STAFF' && to.path !== '/admin/staff') {
+      if (cachedRole === 'STAFF' && !isStaffAllowedRoute(to)) {
         return '/admin/staff';
       }
       return true;
@@ -135,9 +139,9 @@ router.beforeEach(async (to, from) => {
     }
   }
 
-  // Batasi Staff hanya ke halaman POS Staff (/admin/staff); Pengaturan & Master Data dilarang
+  // Batasi Staff hanya ke halaman POS Staff (/admin/staff) dan Pengaturan Perangkat (/admin/pengaturan)
   if (role === 'STAFF') {
-    if (to.path !== '/admin/staff') {
+    if (!isStaffAllowedRoute(to)) {
       return '/admin/staff';
     }
     return true;

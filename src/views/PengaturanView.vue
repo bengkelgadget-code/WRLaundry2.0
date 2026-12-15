@@ -1,12 +1,15 @@
 <script setup>
 import { ref, computed, onMounted, watch } from 'vue';
+import { useRouter } from 'vue-router';
 import { useAppStore } from '../stores/useAppStore';
 import { Capacitor } from '@capacitor/core';
 import { App as CapacitorApp } from '@capacitor/app';
 import { DEFAULT_CLOUDINARY_CLOUD_NAME, DEFAULT_CLOUDINARY_UPLOAD_PRESET } from '../utils/cloudinary';
 import { formatByteSize } from '../utils/photoMigration';
+import BluetoothManagerModal from '../components/BluetoothManagerModal.vue';
 
 const store = useAppStore();
+const router = useRouter();
 
 const appZoom = computed({
     get: () => store.appZoom,
@@ -107,6 +110,7 @@ onMounted(async () => {
 });
 
 const handleImageUpload = (event) => {
+    if (!isAdminUser.value) return;
     const inputEl = event.target;
     const file = inputEl?.files?.[0];
     if (!file) return;
@@ -136,11 +140,15 @@ const handleImageUpload = (event) => {
 };
 
 const clearLogo = () => {
+    if (!isAdminUser.value) return;
     formData.value.logo = '';
     logoError.value = '';
 };
 
 const isAdminUser = computed(() => store.normalizeUserRole(store.currentUser?.Role) === 'ADMIN');
+const goBackToPos = () => {
+    router.push('/admin/staff');
+};
 const migration = computed(() => store.photoMigration || {});
 const migrationActionError = ref('');
 
@@ -163,6 +171,7 @@ const migrationStatusMeta = computed(() => {
 });
 
 const handleStartOrResumeMigration = async (resume = true) => {
+    if (!isAdminUser.value) return;
     migrationActionError.value = '';
     try {
         await store.startPhotoMigration({ resume });
@@ -172,11 +181,13 @@ const handleStartOrResumeMigration = async (resume = true) => {
 };
 
 const handlePauseMigration = () => {
+    if (!isAdminUser.value) return;
     migrationActionError.value = '';
     store.pausePhotoMigration();
 };
 
 const handleRetryFailedMigration = async () => {
+    if (!isAdminUser.value) return;
     migrationActionError.value = '';
     try {
         await store.retryFailedPhotoMigrations();
@@ -186,6 +197,7 @@ const handleRetryFailedMigration = async () => {
 };
 
 const saveSettings = async () => {
+    if (!isAdminUser.value) return;
     isSaving.value = true;
     saveSuccess.value = false;
     
@@ -213,22 +225,34 @@ const saveSettings = async () => {
     <div class="p-4 sm:p-6 w-full flex-1 flex flex-col min-h-0 min-w-0 items-center overflow-y-auto">
         <div class="w-full max-w-4xl space-y-6 pb-20">
             <!-- Header -->
-            <div class="bg-brand-700 text-white rounded-2xl p-6 shadow-sm border border-brand-800 flex items-center justify-between">
+            <div class="bg-brand-700 text-white rounded-2xl p-6 shadow-sm border border-brand-800 flex flex-wrap items-center justify-between gap-4">
                 <div>
                     <h2 class="text-xl sm:text-2xl font-black text-white tracking-tight flex items-center">
                         <div class="w-10 h-10 rounded-xl bg-brand-800 border border-brand-600 text-white flex items-center justify-center mr-3 shrink-0">
                             <i class="ph-bold ph-gear text-xl"></i>
                         </div>
-                        Pengaturan Sistem
+                        {{ isAdminUser ? 'Pengaturan Sistem' : 'Pengaturan Perangkat' }}
                     </h2>
-                    <p class="text-brand-50 font-medium text-sm mt-1 ml-[52px]">Sesuaikan informasi toko, koneksi printer, dan preferensi struk aplikasi Anda.</p>
+                    <p class="text-brand-50 font-medium text-sm mt-1 ml-[52px]">
+                        {{ isAdminUser ? 'Sesuaikan informasi toko, koneksi printer, dan preferensi struk aplikasi Anda.' : 'Atur ukuran tampilan aplikasi, koneksi printer Bluetooth, dan cek versi aplikasi.' }}
+                    </p>
                 </div>
+                <button
+                    v-if="!isAdminUser"
+                    id="btn-pengaturan-back-pos"
+                    type="button"
+                    @click="goBackToPos"
+                    class="min-h-[44px] px-4 py-2.5 bg-surface text-brand-800 hover:bg-brand-50 rounded-xl text-xs font-bold inline-flex items-center gap-2 shadow-xs active:scale-[0.98] transition-[background-color,transform] duration-150 shrink-0"
+                >
+                    <i class="ph-bold ph-arrow-left text-base"></i>
+                    <span>Kembali ke POS</span>
+                </button>
             </div>
 
             <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
-                <!-- Col 1: Informasi Toko -->
+                <!-- Col 1: Informasi Toko & Tampilan -->
                 <div class="space-y-6">
-                    <div class="ui-card p-6 sm:p-7">
+                    <div v-if="isAdminUser" id="settings-store-info-card" class="ui-card p-6 sm:p-7">
                         <h3 class="text-lg font-bold text-ink mb-5 flex items-center gap-2.5">
                             <span class="ui-icon-chip bg-brand-700"><i class="ph-fill ph-storefront"></i></span> Informasi Toko
                         </h3>
@@ -250,7 +274,7 @@ const saveSettings = async () => {
                     </div>
 
                     <!-- Col 1: Logo Upload -->
-                    <div class="ui-card p-6 sm:p-7">
+                    <div v-if="isAdminUser" id="settings-logo-card" class="ui-card p-6 sm:p-7">
                         <h3 class="text-lg font-bold text-ink mb-5 flex items-center gap-2.5">
                             <span class="ui-icon-chip bg-info-700"><i class="ph-fill ph-image"></i></span> Logo Toko
                         </h3>
@@ -285,7 +309,7 @@ const saveSettings = async () => {
                     </div>
 
                     <!-- Col 1: Cloudinary Unsigned Foto Transaksi -->
-                    <div class="ui-card p-6 sm:p-7">
+                    <div v-if="isAdminUser" id="settings-cloudinary-card" class="ui-card p-6 sm:p-7">
                         <h3 class="text-lg font-bold text-ink mb-2 flex items-center gap-2.5">
                             <span class="ui-icon-chip bg-info-700"><i class="ph-fill ph-cloud-arrow-up"></i></span> Cloudinary Foto Transaksi
                         </h3>
@@ -306,7 +330,7 @@ const saveSettings = async () => {
                     </div>
 
                     <!-- Col 1: Tampilan Aplikasi -->
-                    <div class="ui-card p-6 sm:p-7">
+                    <div id="settings-zoom-card" class="ui-card p-6 sm:p-7">
                         <h3 class="text-lg font-bold text-ink mb-5 flex items-center gap-2.5">
                             <span class="ui-icon-chip bg-success-700"><i class="ph-fill ph-monitor"></i></span> Tampilan Aplikasi
                         </h3>
@@ -330,9 +354,9 @@ const saveSettings = async () => {
                     </div>
                 </div>
 
-                <!-- Col 2: Printer & Footer -->
+                <!-- Col 2: Printer, Ketentuan Struk & Versi -->
                 <div class="space-y-6">
-                    <div class="ui-card p-6 sm:p-7">
+                    <div id="settings-printer-card" class="ui-card p-6 sm:p-7">
                         <h3 class="text-lg font-bold text-ink mb-5 flex items-center gap-2.5">
                             <span class="ui-icon-chip bg-info-700"><i class="ph-fill ph-printer"></i></span> Printer Bluetooth
                         </h3>
@@ -359,13 +383,13 @@ const saveSettings = async () => {
                                 </div>
                             </div>
                             
-                            <button @click="store.isBluetoothModalOpen = true" type="button" class="w-full min-h-[44px] py-3 px-4 bg-brand-50 hover:bg-brand-100 text-brand-700 font-bold rounded-xl text-sm transition-[background-color,transform] duration-150 active:scale-[0.98] border border-brand-200 flex justify-center items-center shadow-xs">
+                            <button id="btn-settings-bluetooth" @click="store.isBluetoothModalOpen = true" type="button" class="w-full min-h-[44px] py-3 px-4 bg-brand-50 hover:bg-brand-100 text-brand-700 font-bold rounded-xl text-sm transition-[background-color,transform] duration-150 active:scale-[0.98] border border-brand-200 flex justify-center items-center shadow-xs">
                                 <i class="ph-bold ph-magnifying-glass mr-2 text-lg"></i> Cari Printer Bluetooth
                             </button>
                         </div>
                     </div>
 
-                    <div class="ui-card p-6 sm:p-7">
+                    <div v-if="isAdminUser" id="settings-receipt-footer-card" class="ui-card p-6 sm:p-7">
                         <h3 class="text-lg font-bold text-ink mb-5 flex items-center gap-2.5">
                             <span class="ui-icon-chip bg-warning-800"><i class="ph-fill ph-receipt"></i></span> Ketentuan Struk
                         </h3>
@@ -382,7 +406,7 @@ const saveSettings = async () => {
                     </div>
 
                     <!-- Versi Aplikasi -->
-                    <div class="ui-card p-6 sm:p-7">
+                    <div id="settings-version-card" class="ui-card p-6 sm:p-7">
                         <div class="flex items-center justify-between gap-2 mb-5">
                             <h3 class="text-lg font-bold text-ink flex items-center gap-2.5">
                                 <span class="ui-icon-chip bg-brand-700"><i class="ph-fill ph-info"></i></span> Versi Aplikasi
@@ -518,9 +542,9 @@ const saveSettings = async () => {
                 </div>
             </div>
             
-            <!-- Save Action -->
-            <div class="flex justify-end pt-4 pb-12">
-                <button @click="saveSettings" :disabled="isSaving" :class="[
+            <!-- Save Action (Khusus Admin) -->
+            <div v-if="isAdminUser" id="settings-save-actions" class="flex justify-end pt-4 pb-12">
+                <button id="btn-save-settings" @click="saveSettings" :disabled="isSaving" :class="[
                     'min-h-[48px] px-8 py-3.5 rounded-xl font-black text-sm shadow-sm flex items-center justify-center transition-[background-color,transform] duration-150 ease-smooth active:scale-[0.98]',
                     saveSuccess ? 'bg-success-700 hover:bg-success-800 text-white' : 
                     (isSaving ? 'bg-line text-muted cursor-not-allowed shadow-none' : 'bg-brand-700 hover:bg-brand-800 text-white')
@@ -537,6 +561,9 @@ const saveSettings = async () => {
                 </button>
             </div>
         </div>
+
+        <!-- Modal Printer Bluetooth untuk role Staff (saat Header Admin tidak dirender) -->
+        <BluetoothManagerModal v-if="!isAdminUser" :is-open="store.isBluetoothModalOpen" @close="store.isBluetoothModalOpen = false" />
     </div>
 </template>
 
