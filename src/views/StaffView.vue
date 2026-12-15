@@ -4,6 +4,7 @@ import { useRouter } from 'vue-router';
 import { BarcodeScanner } from '@capacitor-mlkit/barcode-scanning';
 import { useAppStore, PAYMENT_STATUSES, TX_STATUSES } from '../stores/useAppStore';
 import { generateReceiptHTML, actionPrintReceipt, actionSendWA, actionSharePDF, actionShareJPG } from '../utils/posUtils';
+import { ensureCameraPermission, CAMERA_PERMISSION_DENIED_MESSAGE } from '../utils/appPermissions';
 import { getDatabase, ref as dbRef, update } from 'firebase/database';
 const TransactionFormModal = defineAsyncComponent(() => import('../components/TransactionFormModal.vue'));
 const BluetoothManagerModal = defineAsyncComponent(() => import('../components/BluetoothManagerModal.vue'));
@@ -249,9 +250,9 @@ const forceRefresh = async () => {
 // Barcode Scanner
 const startScan = async () => {
     try {
-        const { camera } = await BarcodeScanner.requestPermissions();
-        if (camera !== 'granted' && camera !== 'limited') {
-            alert("Akses kamera ditolak.");
+        const perm = await ensureCameraPermission({ source: 'barcode' });
+        if (!perm.granted) {
+            alert(CAMERA_PERMISSION_DENIED_MESSAGE);
             return;
         }
         

@@ -22,6 +22,12 @@ import {
     runTransaction,
     goOnline
 } from 'firebase/database';
+import {
+    shouldOfferPermissionOnboarding,
+    runSequentialPermissionOnboarding,
+    markPermissionOnboardingDone,
+    clearPermissionOnboardingFlag
+} from '../utils/appPermissions';
 
 export const PAYMENT_STATUSES = ['Belum Lunas', 'Lunas', 'DP', 'Potong Kuota'];
 export const TX_STATUSES = ['Proses', 'Selesai', 'Diambil', 'Batal'];
@@ -402,6 +408,8 @@ export const useAppStore = defineStore('appData', {
     lastSyncQueueError: '',
     connectedPrinter: null, // For bluetooth printer {name, address}
     isBluetoothModalOpen: false,
+    isPermissionOnboardingOpen: false,
+    isRequestingPermissions: false,
     appZoom: parseInt(localStorage.getItem('waroenk_zoom')) || 16,
   };
   },
@@ -458,6 +466,38 @@ export const useAppStore = defineStore('appData', {
         } else {
             localStorage.removeItem('waroenk_printer');
         }
+    },
+    async maybePromptInitialPermissions() {
+        if (this.isPermissionOnboardingOpen || this.isRequestingPermissions) return false;
+        if (!this.firebaseUser || !this.currentUser || this.isLoading || this.isAuthTransitioning) return false;
+        try {
+            const shouldPrompt = await shouldOfferPermissionOnboarding();
+            if (shouldPrompt && this.firebaseUser && this.currentUser && !this.isLoading) {
+                this.isPermissionOnboardingOpen = true;
+                return true;
+            }
+        } catch (err) {
+            console.error('Gagal memeriksa status izin awal:', err);
+        }
+        return false;
+    },
+    async confirmInitialPermissions() {
+        if (this.isRequestingPermissions) return null;
+        this.isRequestingPermissions = true;
+        try {
+            return await runSequentialPermissionOnboarding();
+        } catch (err) {
+            console.error('Gagal meminta izin awal:', err);
+            markPermissionOnboardingDone();
+            return null;
+        } finally {
+            this.isRequestingPermissions = false;
+            this.isPermissionOnboardingOpen = false;
+        }
+    },
+    dismissInitialPermissions() {
+        markPermissionOnboardingDone();
+        this.isPermissionOnboardingOpen = false;
     },
     sanitizeFbKeys(data) {
         if (!data) return data;
@@ -722,6 +762,8 @@ export const useAppStore = defineStore('appData', {
         this.appData = createEmptyAppData();
         this.photoMigration = createDefaultPhotoMigrationState();
         clearPhotoMigrationState();
+        this.isPermissionOnboardingOpen = false;
+        clearPermissionOnboardingFlag();
         await resetAllLocalAppState({ reload });
     },
     cleanupMasterListeners() {

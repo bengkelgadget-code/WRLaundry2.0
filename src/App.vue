@@ -42,6 +42,23 @@ const findTopmostOpenModalCloseButton = () => {
 };
 
 watch(
+  () => [
+    store.firebaseUser?.uid || store.firebaseUser?.UID,
+    store.currentUser?.UID || store.currentUser?.ID,
+    store.isLoading,
+    store.isAuthTransitioning,
+    Boolean(store.dataError && !store.hasLoadedAnyData),
+    router?.currentRoute?.value?.path || '',
+  ],
+  ([fbUid, userId, loading, authTransitioning, blockingError, currentPath]) => {
+    if (fbUid && userId && !loading && !authTransitioning && !blockingError && currentPath !== '/') {
+      store.maybePromptInitialPermissions();
+    }
+  },
+  { immediate: true }
+);
+
+watch(
   () => [store.isOffline, store.isDataStale, store.dataError, store.isAutoRetryingSync, store.syncRetryExhausted],
   ([offline, stale, err, retrying, exhausted]) => {
     if (offline || stale || err || retrying || exhausted) {
@@ -117,8 +134,7 @@ onMounted(async () => {
   // Set initial zoom
   document.documentElement.style.fontSize = store.appZoom + 'px';
   
-  // Izin kamera & bluetooth TIDAK lagi diminta di startup agar UI tampil instan;
-  // masing-masing diminta saat fitur dipakai (scan barcode / hubungkan printer bluetooth).
+  // Izin kamera & bluetooth tidak diminta sebelum login; dipicu setelah login pertama bila belum aktif.
   try {
     if (Capacitor.isNativePlatform()) {
       await CapacitorUpdater.notifyAppReady();
@@ -158,6 +174,11 @@ onMounted(async () => {
   CapacitorApp.addListener('backButton', () => {
     if (showExitConfirmModal.value) {
       showExitConfirmModal.value = false;
+      return;
+    }
+
+    if (store.isPermissionOnboardingOpen && !store.isRequestingPermissions) {
+      store.dismissInitialPermissions();
       return;
     }
 
@@ -268,6 +289,71 @@ onMounted(async () => {
         <i class="ph-bold ph-x text-xs"></i>
       </button>
     </div>
+
+    <!-- DIALOG PENJELASAN IZIN AWAL SETELAH LOGIN PERTAMA -->
+    <Transition name="modal-fade">
+      <div
+        v-if="store.isPermissionOnboardingOpen"
+        id="permission-onboarding-modal"
+        class="fixed inset-0 bg-ink/60 z-[10010] flex items-center justify-center p-5"
+      >
+        <div class="bg-surface rounded-2xl shadow-md max-w-sm w-full p-5 border border-line modal-panel">
+          <div class="flex items-center gap-3 mb-3">
+            <div class="w-11 h-11 rounded-2xl bg-brand-700 text-white flex items-center justify-center shrink-0">
+              <i class="ph-bold ph-shield-check text-xl"></i>
+            </div>
+            <div>
+              <h3 class="text-base font-black text-ink leading-tight">Izin Perangkat Diperlukan</h3>
+              <p class="text-[0.6875rem] text-muted font-medium">Untuk kelancaran operasional kasir</p>
+            </div>
+          </div>
+          <p class="text-xs text-ink-body leading-relaxed mb-3.5">
+            Waroenk Laundry hanya meminta 2 izin berikut dan tetap bisa dipakai meski ditolak:
+          </p>
+          <div class="space-y-2.5 mb-5">
+            <div class="p-3 rounded-xl bg-surface-subtle border border-line flex items-start gap-2.5">
+              <span class="w-8 h-8 rounded-lg bg-brand-50 border border-brand-200 text-brand-700 flex items-center justify-center shrink-0">
+                <i class="ph-bold ph-camera text-base"></i>
+              </span>
+              <div class="min-w-0">
+                <p class="text-xs font-bold text-ink">Kamera</p>
+                <p class="text-[0.6875rem] text-muted leading-snug">Untuk scan barcode nota dan memfoto cucian/timbangan.</p>
+              </div>
+            </div>
+            <div class="p-3 rounded-xl bg-surface-subtle border border-line flex items-start gap-2.5">
+              <span class="w-8 h-8 rounded-lg bg-brand-50 border border-brand-200 text-brand-700 flex items-center justify-center shrink-0">
+                <i class="ph-bold ph-bluetooth text-base"></i>
+              </span>
+              <div class="min-w-0">
+                <p class="text-xs font-bold text-ink">Bluetooth / Perangkat di Sekitar</p>
+                <p class="text-[0.6875rem] text-muted leading-snug">Untuk mencari dan menghubungkan printer thermal struk.</p>
+              </div>
+            </div>
+          </div>
+          <div class="flex gap-2.5">
+            <button
+              id="btn-skip-permissions"
+              type="button"
+              @click="store.dismissInitialPermissions()"
+              :disabled="store.isRequestingPermissions"
+              class="flex-1 min-h-[44px] py-2.5 rounded-xl bg-surface-muted hover:bg-line text-ink-body text-xs font-bold active:scale-[0.98] transition-[background-color,transform] duration-150 disabled:opacity-60"
+            >
+              Nanti Saja
+            </button>
+            <button
+              id="btn-allow-permissions"
+              type="button"
+              @click="store.confirmInitialPermissions()"
+              :disabled="store.isRequestingPermissions"
+              class="flex-[1.3] min-h-[44px] py-2.5 rounded-xl bg-brand-700 hover:bg-brand-800 text-white text-xs font-bold shadow-xs active:scale-[0.98] transition-[background-color,transform] duration-150 disabled:opacity-60 flex items-center justify-center gap-1.5"
+            >
+              <i v-if="store.isRequestingPermissions" class="ph-bold ph-spinner animate-spin"></i>
+              <span>{{ store.isRequestingPermissions ? 'Meminta Izin...' : 'Izinkan Sekarang' }}</span>
+            </button>
+          </div>
+        </div>
+      </div>
+    </Transition>
 
     <!-- KONFIRMASI KELUAR APLIKASI (TOMBOL BACK DI HALAMAN UTAMA) -->
     <Transition name="modal-fade">

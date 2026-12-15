@@ -2,6 +2,11 @@
 import { ref, watch } from 'vue';
 import { BluetoothSerial } from '@e-is/capacitor-bluetooth-serial';
 import { useAppStore } from '../stores/useAppStore';
+import {
+  prepareBluetoothAdapter,
+  BT_PERMISSION_DENIED_MESSAGE,
+  BT_DISABLED_MESSAGE,
+} from '../utils/appPermissions';
 
 const props = defineProps({
   isOpen: Boolean,
@@ -14,36 +19,48 @@ const devices = ref([]);
 const isScanning = ref(false);
 const isConnecting = ref(false);
 const connectionError = ref('');
+const connectionErrorType = ref('');
 
 const close = () => {
   emit('close');
 };
 
+const classifyBluetoothError = (err, fallbackMessage, fallbackType) => {
+  const raw = String(err?.message || err || '').toLowerCase();
+  if (raw.includes('permission')) {
+    return { type: 'permission_denied', message: BT_PERMISSION_DENIED_MESSAGE };
+  }
+  if (raw.includes('disabled') || raw.includes('not enabled')) {
+    return { type: 'bluetooth_disabled', message: BT_DISABLED_MESSAGE };
+  }
+  return { type: fallbackType, message: fallbackMessage };
+};
+
 const loadPairedDevices = async () => {
   isScanning.value = true;
   connectionError.value = '';
+  connectionErrorType.value = '';
   try {
-    let isEnabled = await BluetoothSerial.isEnabled();
-    if (!isEnabled || !isEnabled.enabled) {
-      // Prompt user to enable Bluetooth (this also triggers permission requests on Android 12+)
-      try {
-        await BluetoothSerial.enable();
-        isEnabled = await BluetoothSerial.isEnabled();
-      } catch (e) {
-        console.error('Failed to enable bluetooth', e);
-      }
-      
-      if (!isEnabled || !isEnabled.enabled) {
-        connectionError.value = 'Bluetooth belum aktif atau izin perangkat terdekat ditolak. Harap nyalakan dan izinkan Bluetooth pada HP Anda.';
-        isScanning.value = false;
-        return;
-      }
+    // Cek & minta izin runtime Bluetooth ('bluetooth-31' untuk Android 12+) SEBELUM isEnabled()/scan()
+    const readiness = await prepareBluetoothAdapter();
+    if (!readiness.ok) {
+      devices.value = [];
+      connectionError.value = readiness.message;
+      connectionErrorType.value = readiness.reason;
+      return;
     }
+
     const result = await BluetoothSerial.scan();
-    devices.value = result.devices || [];
+    devices.value = Array.isArray(result?.devices) ? result.devices : [];
   } catch (err) {
     console.error(err);
-    connectionError.value = 'Gagal memuat daftar perangkat Bluetooth. Pastikan Bluetooth menyala, izin diberikan, dan printer sudah di-pairing di pengaturan HP.';
+    const classified = classifyBluetoothError(
+      err,
+      'Gagal memindai perangkat Bluetooth. Pastikan Bluetooth menyala dan printer sudah di-pairing di pengaturan HP.',
+      'scan_failed'
+    );
+    connectionErrorType.value = classified.type;
+    connectionError.value = classified.message;
   } finally {
     isScanning.value = false;
   }
@@ -52,16 +69,30 @@ const loadPairedDevices = async () => {
 const connectDevice = async (device) => {
   isConnecting.value = true;
   connectionError.value = '';
+  connectionErrorType.value = '';
   try {
+    const readiness = await prepareBluetoothAdapter();
+    if (!readiness.ok) {
+      connectionError.value = readiness.message;
+      connectionErrorType.value = readiness.reason;
+      return;
+    }
+
     // Attempt to disconnect first just in case
-    try { await BluetoothSerial.disconnect(); } catch(e){}
-    
+    try { await BluetoothSerial.disconnect(); } catch (_) {}
+
     await BluetoothSerial.connect({ address: device.address });
     store.setPrinter(device);
     close();
   } catch (err) {
     console.error(err);
-    connectionError.value = 'Gagal terhubung ke ' + (device?.name || 'printer') + '. Pastikan printer menyala, dalam jangkauan, dan sudah di-pairing.';
+    const classified = classifyBluetoothError(
+      err,
+      'Gagal terhubung ke ' + (device?.name || 'printer') + '. Pastikan printer menyala, dalam jangkauan, dan sudah di-pairing.',
+      'connect_failed'
+    );
+    connectionErrorType.value = classified.type;
+    connectionError.value = classified.message;
   } finally {
     isConnecting.value = false;
   }
@@ -124,9 +155,23 @@ watch(() => props.isOpen, (newVal) => {
             <span>Printer belum muncul di daftar? Pastikan printer sudah dipasangkan (<strong>pairing</strong>) lewat Pengaturan Bluetooth Android HP Anda terlebih dahulu, lalu tekan <strong>Refresh</strong>.</span>
         </div>
         
-        <div v-if="connectionError" class="mb-4 p-3 bg-danger-50 text-danger-700 text-sm rounded-xl border border-danger-200 flex items-start gap-2">
+        <div
+          v-if="connectionError"
+          id="bluetooth-error-box"
+          :data-error-type="connectionErrorType"
+          class="mb-4 p-3 bg-danger-50 text-danger-700 text-sm rounded-xl border border-danger-200 flex items-start gap-2"
+        >
             <i class="ph-fill ph-warning-circle text-lg mt-0.5 shrink-0"></i>
-            <p>{{ connectionError }}</p>
+            <div class="space-y-0.5 min-w-0">
+                <p class="text-xs font-extrabold uppercase tracking-wider">
+                  {{ connectionErrorType === 'permission_denied'
+                    ? 'Izin Perangkat di Sekitar Ditolak'
+                    : connectionErrorType === 'bluetooth_disabled'
+                      ? 'Bluetooth HP Sedang Mati'
+                      : 'Koneksi / Pemindaian Gagal' }}
+                </p>
+                <p class="text-xs leading-relaxed">{{ connectionError }}</p>
+            </div>
         </div>
 
         <div v-if="devices.length === 0 && !isScanning" class="text-center py-8">

@@ -4,6 +4,7 @@ import { useAppStore, PAYMENT_STATUSES, PAYMENT_METHODS } from '../stores/useApp
 import { Camera, CameraResultType, CameraSource } from '@capacitor/camera';
 import { Capacitor } from '@capacitor/core';
 import { getCloudinaryThumbUrl, preparePhotoDataUrl } from '../utils/cloudinary';
+import { ensureCameraPermission, CAMERA_PERMISSION_DENIED_MESSAGE } from '../utils/appPermissions';
 
 const props = defineProps({
     isOpen: { type: Boolean, default: false },
@@ -555,6 +556,11 @@ const handleFileChange = (e) => {
 
 const takePicture = async () => {
     if (Capacitor.isNativePlatform()) {
+        const perm = await ensureCameraPermission({ source: 'camera' });
+        if (!perm.granted) {
+            alert(CAMERA_PERMISSION_DENIED_MESSAGE + '\n\nAnda tetap bisa melanjutkan transaksi tanpa foto.');
+            return;
+        }
         try {
             const image = await Camera.getPhoto({
                 quality: 85,
