@@ -282,10 +282,31 @@ const startScan = async () => {
                     <h1 class="font-black text-white tracking-tight text-lg truncate">Waroenk Laundry POS</h1>
                 </div>
                 <div class="flex items-center gap-2 shrink-0">
-                    <button v-if="String(store.currentUser?.Role || '').toUpperCase() === 'ADMIN'" @click="goAdmin" class="ui-btn-icon bg-brand-800 border border-brand-600 text-white hover:bg-brand-800"><i class="ph-bold ph-squares-four text-lg"></i></button>
-                    <button @click="router.push('/admin/pengaturan')" title="Pengaturan Aplikasi" class="relative ui-btn-icon bg-brand-800 border border-brand-600 text-white hover:bg-brand-800">
-                        <i class="ph-bold ph-gear text-lg"></i>
+                    <button
+                        v-if="String(store.currentUser?.Role || '').toUpperCase() === 'ADMIN'"
+                        @click="goAdmin"
+                        title="Dashboard Admin"
+                        class="ui-btn-icon bg-brand-800 border border-brand-600 text-white hover:bg-brand-800"
+                    >
+                        <i class="ph-bold ph-squares-four text-lg"></i>
+                    </button>
+                    <button
+                        id="btn-pos-printer"
+                        @click="store.isBluetoothModalOpen = true"
+                        :title="store.connectedPrinter ? `Printer Terhubung: ${store.connectedPrinter.name}` : 'Hubungkan Printer Bluetooth'"
+                        class="relative ui-btn-icon bg-brand-800 border border-brand-600 text-white hover:bg-brand-800"
+                    >
+                        <i class="ph-bold ph-printer text-lg"></i>
                         <div v-if="store.connectedPrinter" class="absolute -top-1 -right-1 w-3.5 h-3.5 bg-success-500 border-2 border-brand-700 rounded-full"></div>
+                    </button>
+                    <button
+                        v-if="String(store.currentUser?.Role || '').toUpperCase() === 'ADMIN'"
+                        id="btn-pos-settings"
+                        @click="router.push('/admin/pengaturan')"
+                        title="Pengaturan Aplikasi"
+                        class="ui-btn-icon bg-brand-800 border border-brand-600 text-white hover:bg-brand-800"
+                    >
+                        <i class="ph-bold ph-gear text-lg"></i>
                     </button>
                     <button @click="logout" title="Logout" class="ui-btn-icon bg-danger-700 border border-danger-700 text-white hover:bg-danger-700"><i class="ph-bold ph-power text-lg"></i></button>
                 </div>

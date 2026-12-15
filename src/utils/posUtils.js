@@ -530,8 +530,10 @@ export const actionPrintReceipt = async (tx, store) => {
     if (!tx) { alert("Data struk tidak ditemukan"); return; }
     if (Capacitor.isNativePlatform()) {
         try {
-            if (!store.connectedPrinter || !store.connectedPrinter.address) {
-                alert("Printer tidak valid atau koneksi kadaluarsa. Silakan HAPUS printer lama di menu Pengaturan/Atas lalu KONEKSIKAN ULANG printer Anda.");
+            if (!store?.connectedPrinter || !store.connectedPrinter.address) {
+                if (store && typeof store === 'object') {
+                    store.isBluetoothModalOpen = true;
+                }
                 return;
             }
             var printerAddress = store.connectedPrinter.address;
@@ -545,7 +547,10 @@ export const actionPrintReceipt = async (tx, store) => {
                 }
             } catch (reconErr) {
                 console.error("Auto-reconnect error:", reconErr);
-                alert("Gagal koneksi ulang ke printer. Pastikan printer menyala.");
+                alert("Gagal koneksi ulang ke printer. Pastikan printer menyala, atau pilih ulang melalui tombol Printer di bagian atas layar POS.");
+                if (store && typeof store === 'object') {
+                    store.isBluetoothModalOpen = true;
+                }
                 return;
             }
 
@@ -558,7 +563,7 @@ export const actionPrintReceipt = async (tx, store) => {
             return;
         } catch (e) {
             console.error("Capacitor Bluetooth Error:", e);
-            alert("Gagal mencetak: " + (e.message || 'Printer disconnect'));
+            alert("Gagal mencetak: " + (e.message || 'Printer terputus. Cek koneksi lewat tombol Printer di bagian atas layar POS.'));
             return;
         }
     }

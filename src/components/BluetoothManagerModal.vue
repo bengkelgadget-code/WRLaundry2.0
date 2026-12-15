@@ -34,7 +34,7 @@ const loadPairedDevices = async () => {
       }
       
       if (!isEnabled || !isEnabled.enabled) {
-        connectionError.value = 'Bluetooth belum dinyalakan atau tidak diberi izin. Harap nyalakan/izinkan Bluetooth.';
+        connectionError.value = 'Bluetooth belum aktif atau izin perangkat terdekat ditolak. Harap nyalakan dan izinkan Bluetooth pada HP Anda.';
         isScanning.value = false;
         return;
       }
@@ -43,7 +43,7 @@ const loadPairedDevices = async () => {
     devices.value = result.devices || [];
   } catch (err) {
     console.error(err);
-    connectionError.value = 'Gagal memuat daftar perangkat bluetooth.';
+    connectionError.value = 'Gagal memuat daftar perangkat Bluetooth. Pastikan Bluetooth menyala, izin diberikan, dan printer sudah di-pairing di pengaturan HP.';
   } finally {
     isScanning.value = false;
   }
@@ -61,7 +61,7 @@ const connectDevice = async (device) => {
     close();
   } catch (err) {
     console.error(err);
-    connectionError.value = 'Gagal koneksi ke ' + device.name + '. Pastikan printer menyala.';
+    connectionError.value = 'Gagal terhubung ke ' + (device?.name || 'printer') + '. Pastikan printer menyala, dalam jangkauan, dan sudah di-pairing.';
   } finally {
     isConnecting.value = false;
   }
@@ -84,7 +84,7 @@ watch(() => props.isOpen, (newVal) => {
 <template>
   <Teleport to="body">
     <Transition name="modal-fade">
-    <div v-if="isOpen" class="fixed inset-0 z-[9999] flex items-center justify-center p-4">
+    <div v-if="isOpen" id="bluetooth-manager-modal" class="fixed inset-0 z-[10020] flex items-center justify-center p-4">
       <div class="absolute inset-0 bg-ink/60" @click="close"></div>
       <div class="modal-panel relative bg-surface rounded-2xl shadow-md border border-line w-full max-w-sm flex flex-col overflow-hidden">
       <!-- Header -->
@@ -117,6 +117,11 @@ watch(() => props.isOpen, (newVal) => {
             <button @click="loadPairedDevices" class="min-h-[36px] px-2.5 rounded-lg text-brand-700 hover:bg-brand-50 text-xs font-bold flex items-center gap-1.5 transition-[background-color,color] duration-150">
                 <i class="ph-bold ph-arrows-clockwise" :class="{'animate-spin': isScanning}"></i> Refresh
             </button>
+        </div>
+
+        <div id="bluetooth-pairing-hint" class="mb-3 p-3 rounded-xl bg-info-50 border border-info-200 text-xs text-ink-body font-medium leading-relaxed flex items-start gap-2">
+            <i class="ph-bold ph-info text-info-700 text-base shrink-0 mt-0.5"></i>
+            <span>Printer belum muncul di daftar? Pastikan printer sudah dipasangkan (<strong>pairing</strong>) lewat Pengaturan Bluetooth Android HP Anda terlebih dahulu, lalu tekan <strong>Refresh</strong>.</span>
         </div>
         
         <div v-if="connectionError" class="mb-4 p-3 bg-danger-50 text-danger-700 text-sm rounded-xl border border-danger-200 flex items-start gap-2">
