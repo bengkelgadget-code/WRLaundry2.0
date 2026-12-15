@@ -203,6 +203,9 @@ export const BT_PERMISSION_DENIED_MESSAGE =
 export const BT_DISABLED_MESSAGE =
   'Bluetooth HP sedang mati. Silakan nyalakan Bluetooth dari panel cepat atau Pengaturan HP, lalu tekan Refresh.';
 
+export const BT_DEVICE_NOT_FOUND_MESSAGE =
+  'Perangkat printer tidak ditemukan. Pastikan printer menyala, berada dekat HP, dan sudah di-pairing lewat Pengaturan Bluetooth HP.';
+
 export const CAMERA_PERMISSION_DENIED_MESSAGE =
   'Akses kamera ditolak. Buka Pengaturan HP -> Aplikasi -> Waroenk Laundry -> Izin -> Kamera dan pilih Izinkan untuk menggunakan fitur ini.';
 

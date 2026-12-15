@@ -6,6 +6,7 @@ import {
   prepareBluetoothAdapter,
   BT_PERMISSION_DENIED_MESSAGE,
   BT_DISABLED_MESSAGE,
+  BT_DEVICE_NOT_FOUND_MESSAGE,
 } from '../utils/appPermissions';
 
 const props = defineProps({
@@ -32,6 +33,9 @@ const classifyBluetoothError = (err, fallbackMessage, fallbackType) => {
   }
   if (raw.includes('disabled') || raw.includes('not enabled')) {
     return { type: 'bluetooth_disabled', message: BT_DISABLED_MESSAGE };
+  }
+  if (raw.includes('not found') || raw.includes('no device')) {
+    return { type: 'device_not_found', message: BT_DEVICE_NOT_FOUND_MESSAGE };
   }
   return { type: fallbackType, message: fallbackMessage };
 };
@@ -168,21 +172,23 @@ watch(() => props.isOpen, (newVal) => {
                     ? 'Izin Perangkat di Sekitar Ditolak'
                     : connectionErrorType === 'bluetooth_disabled'
                       ? 'Bluetooth HP Sedang Mati'
-                      : 'Koneksi / Pemindaian Gagal' }}
+                      : connectionErrorType === 'device_not_found'
+                        ? 'Perangkat Tidak Ditemukan'
+                        : 'Koneksi / Pemindaian Gagal' }}
                 </p>
                 <p class="text-xs leading-relaxed">{{ connectionError }}</p>
             </div>
         </div>
 
-        <div v-if="devices.length === 0 && !isScanning" class="text-center py-8">
+        <div v-if="!connectionError && devices.length === 0 && !isScanning" id="bluetooth-empty-state" class="text-center py-8">
             <div class="w-16 h-16 bg-surface-muted rounded-full flex items-center justify-center mx-auto mb-3 text-muted">
                 <i class="ph-bold ph-bluetooth text-2xl"></i>
             </div>
-            <p class="text-ink-body font-semibold text-sm">Tidak ada perangkat tersimpan.</p>
-            <p class="text-xs text-muted mt-1">Lakukan pairing/sandingkan printer melalui Pengaturan Bluetooth HP Anda terlebih dahulu.</p>
+            <p class="text-ink-body font-semibold text-sm">Perangkat printer tidak ditemukan.</p>
+            <p class="text-xs text-muted mt-1">Pastikan printer menyala dan sudah di-pairing lewat Pengaturan Bluetooth HP Anda terlebih dahulu, lalu tekan Refresh.</p>
         </div>
 
-        <div v-else class="space-y-2.5">
+        <div v-else-if="devices.length > 0" class="space-y-2.5">
             <div v-for="device in devices" :key="device.address" 
                  @click="connectDevice(device)"
                  class="min-h-[56px] bg-surface border border-line rounded-2xl p-4 flex items-center justify-between cursor-pointer hover:border-brand-400 hover:shadow-xs transition-[border-color,box-shadow,transform] duration-150 active:scale-[0.98]"
