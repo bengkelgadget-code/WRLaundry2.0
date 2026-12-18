@@ -194,23 +194,30 @@ const formatRupiah = (angka) => {
 
 const formatTanggal = (waktu) => {
     if (!waktu) return '-';
-    let str = String(waktu);
+    let str = String(waktu).trim();
     
     if (str.includes(',')) {
-        return str.split(',')[0] + ',';
+        return str.split(',')[0].trim();
     }
     if (str.includes(' ')) {
-        return str.split(' ')[0] + ',';
+        return str.split(' ')[0].trim();
     }
     
     let parts = str.split('T');
     if (parts.length > 0) {
         let dateParts = parts[0].split('-');
         if (dateParts.length === 3) {
-            return `${dateParts[2]}/${dateParts[1]}/${dateParts[0]},`;
+            return `${dateParts[2]}/${dateParts[1]}/${dateParts[0]}`;
         }
     }
-    return str + ',';
+    return str;
+};
+
+const formatJam = (waktu) => {
+    if (!waktu) return '';
+    const match = String(waktu).match(/[,\sT]+(\d{1,2})[.:](\d{2})/);
+    if (!match) return '';
+    return `${match[1].padStart(2, '0')}:${match[2]}`;
 };
 
 const getCustomerName = (tx) => {
@@ -437,7 +444,7 @@ const handleModalEdit = (data) => {
                                 
                                 <td class="px-2 py-1.5 sm:px-3 sm:py-2.5">
                                     <p class="font-bold text-ink text-[0.6875rem] sm:text-[0.8125rem] leading-tight num-tabular">{{ formatTanggal(tx['Waktu Masuk']) }}</p>
-                                    <p class="text-[0.625rem] sm:text-[0.6875rem] font-bold text-muted font-mono leading-tight num-tabular">{{ tx.ID }}</p>
+                                    <p v-if="formatJam(tx['Waktu Masuk'])" class="text-[0.625rem] sm:text-[0.6875rem] font-semibold text-muted leading-tight num-tabular">{{ formatJam(tx['Waktu Masuk']) }}</p>
                                 </td>
                                 
                                 <td class="px-2 py-1.5 sm:px-3 sm:py-2.5">

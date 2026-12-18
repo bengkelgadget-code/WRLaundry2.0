@@ -21,9 +21,8 @@ const formData = ref({});
 const imageLoadError = ref(false);
 const isPhotoZoomOpen = ref(false);
 
-// Default fields to show in the modal, in order
+// Default fields to show in the modal, in order (ID internal tetap tersimpan di formData, tidak ditampilkan)
 const displayFields = [
-    { key: 'ID', type: 'text', disabled: true },
     { key: 'Waktu Masuk', type: 'text', disabled: true },
     { key: 'No Nota', type: 'text' },
     { key: 'Nama Pelanggan', type: 'text' },
@@ -55,7 +54,7 @@ watch(() => props.isOpen, (newVal) => {
             Diskon: Number(props.initialData.Diskon || 0)
         };
     }
-});
+}, { immediate: true });
 
 const closeModal = () => {
     emit('close');
@@ -202,7 +201,7 @@ const hasPendingPhotoUpload = computed(() => Boolean(formData.value?.ID && store
             <div v-else class="px-6 py-5 border-b border-brand-200 flex justify-between items-center bg-brand-50 shrink-0">
                 <div>
                     <h3 class="text-xl font-bold text-ink">{{ title }}</h3>
-                    <p class="text-sm font-semibold text-muted mt-1" v-if="formData.ID">ID Transaksi: <span class="text-brand-700">{{ formData.ID }}</span></p>
+                    <p class="text-sm font-semibold text-muted mt-1" v-if="formData['No Nota']">No Nota: <span class="text-brand-700 font-mono">{{ formData['No Nota'] }}</span></p>
                 </div>
                 <button @click="closeModal" class="w-11 h-11 rounded-full bg-surface border border-line flex items-center justify-center text-muted hover:text-danger-700 hover:bg-danger-50 hover:border-danger-200 active:scale-[0.98] transition-[background-color,color,border-color,transform] duration-150">
                     <i class="ph-bold ph-x text-lg"></i>
@@ -219,8 +218,6 @@ const hasPendingPhotoUpload = computed(() => Boolean(formData.value?.ID && store
                                 <i class="ph-bold ph-info mr-2 text-brand-600"></i> Informasi Umum
                             </h4>
                             <div class="grid grid-cols-2 gap-y-2 gap-x-2 text-sm">
-                                <div class="text-muted font-medium text-[0.75rem]">ID Transaksi</div>
-                                <div class="font-bold text-ink text-right num-tabular">{{ formData.ID }}</div>
                                 <div class="text-muted font-medium text-[0.75rem]">No Nota</div>
                                 <div class="font-mono font-bold text-brand-700 text-right num-tabular">{{ formData['No Nota'] || '-' }}</div>
                                 <div class="text-muted font-medium text-[0.75rem]">Waktu Masuk</div>
@@ -346,7 +343,7 @@ const hasPendingPhotoUpload = computed(() => Boolean(formData.value?.ID && store
                         <!-- Lightbox Zoom Foto Detail (1600px) -->
                         <div v-if="isPhotoZoomOpen && txImage" class="fixed inset-0 z-[10050] bg-ink/95 flex flex-col p-3 sm:p-6">
                             <div class="flex items-center justify-between gap-3 mb-3 shrink-0">
-                                <span class="text-xs font-bold text-white/90 truncate">Detail Foto • {{ formData['No Nota'] || formData.ID }}</span>
+                                <span class="text-xs font-bold text-white/90 truncate">Detail Foto • {{ formData['No Nota'] || 'Transaksi' }}</span>
                                 <div class="flex items-center gap-2 shrink-0">
                                     <a v-if="!isBase64Photo" :href="txRawPhotoUrl" target="_blank" rel="noopener noreferrer" class="min-h-[44px] px-3.5 py-2 rounded-xl bg-white/15 hover:bg-white/25 text-white text-xs font-bold flex items-center gap-1.5 transition-[background-color] duration-150">
                                         <i class="ph-bold ph-arrow-square-out"></i> Buka Asli

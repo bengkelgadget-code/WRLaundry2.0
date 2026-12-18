@@ -1,6 +1,6 @@
 <script setup>
 import { ref, computed, watch, onMounted } from 'vue';
-import { useAppStore, parseWaktuMasukDate, sortProduksiListByWaktuDesc } from '../stores/useAppStore';
+import { useAppStore, parseWaktuMasukDate } from '../stores/useAppStore';
 
 const store = useAppStore();
 
@@ -388,10 +388,6 @@ const onReportPeriodChange = (cardId, val) => {
     else if (cardId === 'bulanan') selectedMonth.value = val;
 };
 
-const recentTransactions = computed(() => {
-    return sortProduksiListByWaktuDesc(store.appData.produksi || []).slice(0, 10);
-});
-
 const parseRupiah = (val) => {
     if (typeof val === 'number') return Math.round(val);
     if (!val) return 0;
@@ -406,20 +402,6 @@ const parseRupiah = (val) => {
 
 const formatRupiah = (angka) => {
     return new Intl.NumberFormat('id-ID', { style: 'currency', currency: 'IDR', minimumFractionDigits: 0 }).format(parseRupiah(angka));
-};
-
-const getCustomerName = (tx) => {
-    if (tx['Nama Pelanggan']) return tx['Nama Pelanggan'];
-    if (tx['ID Pelanggan']) {
-        const cust = store.appData.pelanggan?.find(p => p.ID === tx['ID Pelanggan']);
-        if (cust) return cust['Nama Pelanggan'] || cust.nama;
-    }
-    return 'Tanpa Nama';
-};
-
-const formatWaktu = (val) => {
-    if (!val) return '-';
-    return String(val);
 };
 </script>
 
@@ -511,7 +493,7 @@ const formatWaktu = (val) => {
         </div>
 
         <!-- 3. LAPORAN LAUNDRY MASUK (KG) & PENDAPATAN (HARIAN / MINGGUAN / BULANAN DENGAN PILIHAN WAKTU) -->
-        <div class="mb-5 sm:mb-7 shrink-0">
+        <div class="pb-4 shrink-0">
             <div class="flex flex-col sm:flex-row justify-between sm:items-end gap-1.5 sm:gap-2 mb-3 sm:mb-4">
                 <div>
                     <h2 class="text-base sm:text-xl font-black text-ink flex items-center gap-2 sm:gap-2.5">
@@ -582,74 +564,6 @@ const formatWaktu = (val) => {
                         Batal: {{ card.stats.batal }} pesanan (dikecualikan)
                     </div>
                 </div>
-            </div>
-        </div>
-
-        <!-- RECENT TRANSACTIONS TABLE WITH KG EXPIRED VALUE -->
-        <div class="bg-surface rounded-2xl shadow-sm border border-line flex flex-col overflow-hidden shrink-0 cv-card">
-            <div class="p-4 sm:p-5 border-b border-brand-200 flex justify-between items-center bg-brand-50 z-10 shrink-0">
-                <div class="flex items-center gap-3">
-                    <div class="w-10 h-10 rounded-xl bg-brand-700 text-white flex items-center justify-center text-lg font-bold">
-                        <i class="ph-bold ph-list-numbers"></i>
-                    </div>
-                    <div>
-                        <h3 class="text-base font-extrabold text-ink">10 Transaksi Terakhir</h3>
-                        <p class="text-xs font-medium text-muted">Daftar aktivitas cucian terbaru beserta rincian berat dan harga</p>
-                    </div>
-                </div>
-            </div>
-            <div class="overflow-x-auto overflow-y-hidden relative bg-surface">
-                <table class="table-modern min-w-max">
-                    <thead>
-                        <tr>
-                            <th>ID & TANGGAL</th>
-                            <th>PELANGGAN</th>
-                            <th>LAYANAN & BERAT (KG)</th>
-                            <th>TOTAL BIAYA</th>
-                            <th class="text-right">STATUS</th>
-                        </tr>
-                    </thead>
-                    <tbody>
-                        <tr v-for="tx in recentTransactions" :key="tx.ID" class="cv-row hover:bg-brand-50/70">
-                            <td>
-                                <span class="font-black text-ink block text-sm num-tabular">{{ tx.ID }}</span>
-                                <span class="text-[0.7rem] text-muted font-medium flex items-center gap-1 mt-0.5 num-tabular"><i class="ph-fill ph-clock text-muted"></i>{{ formatWaktu(tx['Waktu Masuk']) }}</span>
-                            </td>
-                            <td>
-                                <span class="font-extrabold text-ink text-sm">{{ getCustomerName(tx) }}</span>
-                            </td>
-                            <td>
-                                <div class="flex items-center gap-2">
-                                    <span class="font-bold text-ink-body text-xs">{{ tx['Layanan'] }}</span>
-                                    <span v-if="getTransactionKg(tx) > 0" class="badge-chip badge-brand text-[0.6875rem] rounded-lg num-tabular">
-                                        {{ getTransactionKg(tx) }} KG
-                                    </span>
-                                </div>
-                            </td>
-                            <td>
-                                <span class="font-extrabold text-ink text-sm num-tabular">{{ formatRupiah(tx['Total Harga']) }}</span>
-                            </td>
-                            <td class="text-right">
-                                <span :class="['badge-chip', 
-                                    tx.Status === 'Proses' ? 'badge-warning' : 
-                                    tx.Status === 'Selesai' ? 'badge-success' : 
-                                    tx.Status === 'Diambil' ? 'badge-info' : 
-                                    tx.Status === 'Batal' ? 'badge-danger' :
-                                    'bg-surface-muted text-muted border-line']">
-                                    {{ tx.Status }}
-                                </span>
-                            </td>
-                        </tr>
-                        <tr v-if="recentTransactions.length === 0">
-                            <td colspan="5" class="text-center py-12 text-muted font-medium">
-                                <div class="flex flex-col items-center justify-center">
-                                    <i class="ph-bold ph-inbox text-4xl text-line-strong mb-2"></i>
-                                    <span>Belum ada transaksi di dalam sistem</span>
-                                </div>
-                            </td>
-                        </tr>
-                    </tbody>
-                </table>
             </div>
         </div>
     </div>
