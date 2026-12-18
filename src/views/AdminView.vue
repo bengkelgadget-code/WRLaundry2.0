@@ -51,7 +51,7 @@ const pageTitle = computed(() => {
                         id="btn-admin-back-pos"
                         type="button"
                         @click="router.push('/admin/staff')"
-                        class="min-h-[44px] px-3.5 py-2 bg-brand-700 hover:bg-brand-800 text-white rounded-xl text-xs font-bold inline-flex items-center gap-2 shadow-xs active:scale-[0.98] transition-[background-color,transform] duration-150 shrink-0"
+                        class="min-h-[44px] px-3.5 py-2 bg-tosca-glass hover:brightness-105 text-white rounded-xl text-xs font-bold inline-flex items-center gap-2 active:scale-[0.98] transition-[filter,transform] duration-150 shrink-0"
                     >
                         <i class="ph-bold ph-arrow-left text-base"></i>
                         <span>Kembali ke POS</span>

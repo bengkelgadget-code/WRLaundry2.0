@@ -225,10 +225,10 @@ const saveSettings = async () => {
     <div class="p-4 sm:p-6 w-full flex-1 flex flex-col min-h-0 min-w-0 items-center overflow-y-auto">
         <div class="w-full max-w-4xl space-y-6 pb-20">
             <!-- Header -->
-            <div class="bg-brand-700 text-white rounded-2xl p-6 shadow-sm border border-brand-800 flex flex-wrap items-center justify-between gap-4">
+            <div class="bg-tosca-glass text-white rounded-2xl p-6 flex flex-wrap items-center justify-between gap-4">
                 <div>
                     <h2 class="text-xl sm:text-2xl font-black text-white tracking-tight flex items-center">
-                        <div class="w-10 h-10 rounded-xl bg-brand-800 border border-brand-600 text-white flex items-center justify-center mr-3 shrink-0">
+                        <div class="w-10 h-10 rounded-xl bg-white/15 border border-white/25 text-white flex items-center justify-center mr-3 shrink-0">
                             <i class="ph-bold ph-gear text-xl"></i>
                         </div>
                         {{ isAdminUser ? 'Pengaturan Sistem' : 'Pengaturan Perangkat' }}
@@ -254,7 +254,7 @@ const saveSettings = async () => {
                 <div class="space-y-6">
                     <div v-if="isAdminUser" id="settings-store-info-card" class="ui-card p-6 sm:p-7">
                         <h3 class="text-lg font-bold text-ink mb-5 flex items-center gap-2.5">
-                            <span class="ui-icon-chip bg-brand-700"><i class="ph-fill ph-storefront"></i></span> Informasi Toko
+                            <span class="ui-icon-chip bg-tosca-glass"><i class="ph-fill ph-storefront"></i></span> Informasi Toko
                         </h3>
                         
                         <div class="space-y-4">
@@ -409,7 +409,7 @@ const saveSettings = async () => {
                     <div id="settings-version-card" class="ui-card p-6 sm:p-7">
                         <div class="flex items-center justify-between gap-2 mb-5">
                             <h3 class="text-lg font-bold text-ink flex items-center gap-2.5">
-                                <span class="ui-icon-chip bg-brand-700"><i class="ph-fill ph-info"></i></span> Versi Aplikasi
+                                <span class="ui-icon-chip bg-tosca-glass"><i class="ph-fill ph-info"></i></span> Versi Aplikasi
                             </h3>
                             <span class="badge-chip badge-brand text-[0.625rem]">
                                 {{ appVersionInfo.platform }}
@@ -441,7 +441,7 @@ const saveSettings = async () => {
             <div v-if="isAdminUser" id="photo-migration-card" class="ui-card p-6 sm:p-7">
                 <div class="flex flex-wrap items-center justify-between gap-2 mb-2">
                     <h3 class="text-lg font-bold text-ink flex items-center gap-2.5">
-                        <span class="ui-icon-chip bg-brand-700"><i class="ph-fill ph-images"></i></span> Migrasi Foto Lama ke Cloudinary
+                        <span class="ui-icon-chip bg-tosca-glass"><i class="ph-fill ph-images"></i></span> Migrasi Foto Lama ke Cloudinary
                     </h3>
                     <span :class="['badge-chip text-[0.625rem]', migrationStatusMeta.cls]">
                         {{ migrationStatusMeta.text }}
@@ -506,7 +506,7 @@ const saveSettings = async () => {
                         v-else-if="migration.status === 'paused' || (migration.status === 'error' && migration.lastCursorKey)"
                         type="button"
                         @click="handleStartOrResumeMigration(true)"
-                        class="min-h-[44px] px-4 py-2.5 bg-brand-700 hover:bg-brand-800 text-white text-xs font-bold rounded-xl shadow-xs active:scale-[0.98] transition-[background-color,transform] duration-150 inline-flex items-center gap-2"
+                        class="min-h-[44px] px-4 py-2.5 bg-tosca-glass hover:brightness-105 text-white text-xs font-bold rounded-xl active:scale-[0.98] transition-[filter,transform] duration-150 inline-flex items-center gap-2"
                     >
                         <i class="ph-bold ph-play"></i> Lanjutkan Migrasi
                     </button>
@@ -516,7 +516,7 @@ const saveSettings = async () => {
                         id="btn-start-photo-migration"
                         type="button"
                         @click="handleStartOrResumeMigration(false)"
-                        class="min-h-[44px] px-4 py-2.5 bg-brand-700 hover:bg-brand-800 text-white text-xs font-bold rounded-xl shadow-xs active:scale-[0.98] transition-[background-color,transform] duration-150 inline-flex items-center gap-2"
+                        class="min-h-[44px] px-4 py-2.5 bg-tosca-glass hover:brightness-105 text-white text-xs font-bold rounded-xl active:scale-[0.98] transition-[filter,transform] duration-150 inline-flex items-center gap-2"
                     >
                         <i class="ph-bold ph-cloud-arrow-up"></i>
                         {{ migration.status === 'completed' ? 'Pindai Ulang (Idempoten)' : 'Migrasi Foto Lama ke Cloudinary' }}
@@ -546,8 +546,8 @@ const saveSettings = async () => {
             <div v-if="isAdminUser" id="settings-save-actions" class="flex justify-end pt-4 pb-12">
                 <button id="btn-save-settings" @click="saveSettings" :disabled="isSaving" :class="[
                     'min-h-[48px] px-8 py-3.5 rounded-xl font-black text-sm shadow-sm flex items-center justify-center transition-[background-color,transform] duration-150 ease-smooth active:scale-[0.98]',
-                    saveSuccess ? 'bg-success-700 hover:bg-success-800 text-white' : 
-                    (isSaving ? 'bg-line text-muted cursor-not-allowed shadow-none' : 'bg-brand-700 hover:bg-brand-800 text-white')
+                    saveSuccess ? 'bg-success-700 hover:bg-success-800 text-white shadow-sm' : 
+                    (isSaving ? 'bg-line text-muted cursor-not-allowed shadow-none' : 'bg-tosca-glass hover:brightness-105 text-white')
                 ]">
                     <template v-if="isSaving">
                         <i class="ph-bold ph-spinner animate-spin mr-2 text-xl"></i> MENYIMPAN...

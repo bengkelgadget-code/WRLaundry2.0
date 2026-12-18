@@ -364,7 +364,12 @@ const handleModalEdit = (data) => {
                                 id="btn-apply-bulk"
                                 @click="applyBulkUpdate"
                                 :disabled="selectedRows.length === 0 || (!bulkStatus && !bulkPembayaran)"
-                                class="shrink-0 min-h-[44px] bg-ink hover:bg-ink-secondary text-white text-[0.8125rem] font-bold px-4 rounded-xl transition-[background-color,transform] duration-150 ease-smooth flex items-center justify-center whitespace-nowrap active:scale-[0.98] shadow-xs disabled:opacity-50 disabled:cursor-not-allowed"
+                                :class="[
+                                    'shrink-0 min-h-[44px] text-[0.8125rem] font-bold px-4 rounded-xl transition-[filter,background-color,transform] duration-150 ease-smooth flex items-center justify-center whitespace-nowrap active:scale-[0.98]',
+                                    (selectedRows.length === 0 || (!bulkStatus && !bulkPembayaran))
+                                        ? 'bg-line text-muted cursor-not-allowed shadow-none'
+                                        : 'bg-tosca-glass hover:brightness-105 text-white'
+                                ]"
                             >
                                 Terapkan
                             </button>

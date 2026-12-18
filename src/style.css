@@ -4,19 +4,19 @@
 
 /* BASE RESET & APP LAYOUT */
 :root {
-  --color-brand: #14b8a6;
-  --color-brand-dark: #0f766e;
-  --color-brand-tint: #f0fdfa;
-  --color-brand-ring: #ccfbf1;
+  --color-brand: #0AA79A;
+  --color-brand-dark: #078578;
+  --color-brand-tint: #EFFDF9;
+  --color-brand-ring: #CCFBF1;
   --color-surface: #ffffff;
-  --color-surface-subtle: #f8fafc;
-  --color-surface-even: #fafbfc;
-  --color-surface-row: #f1f5f9;
-  --color-line: #e2e8f0;
-  --color-line-strong: #cbd5e1;
-  --color-ink: #0f172a;
-  --color-ink-body: #334155;
-  --color-muted: #475569;
+  --color-surface-subtle: #F2FAF8;
+  --color-surface-even: #F8FCFB;
+  --color-surface-row: #E6F5F1;
+  --color-line: #DFF3EE;
+  --color-line-strong: #C4E5DD;
+  --color-ink: #0B2E2A;
+  --color-ink-body: #244A45;
+  --color-muted: #426661;
   --ease-smooth: cubic-bezier(0.16, 1, 0.3, 1);
 }
 
@@ -93,7 +93,7 @@ html, body { margin: 0 !important; padding: 0 !important; width: 100% !important
     @apply w-full min-h-[44px] px-4 py-2.5 rounded-xl bg-surface-subtle border border-line text-sm font-bold text-ink focus:bg-surface focus:border-brand-500 focus:ring-2 focus:ring-brand-100 outline-none transition-[background-color,border-color,box-shadow] duration-150;
   }
   .ui-btn-brand {
-    @apply min-h-[44px] px-4 py-2.5 bg-brand-700 hover:bg-brand-800 text-white font-bold rounded-xl shadow-xs inline-flex items-center justify-center transition-[background-color,transform] duration-150 ease-smooth active:scale-[0.98];
+    @apply min-h-[44px] px-4 py-2.5 bg-tosca-glass text-white font-bold rounded-xl inline-flex items-center justify-center transition-[filter,box-shadow,transform] duration-150 ease-smooth active:scale-[0.98] hover:brightness-105;
   }
   .ui-btn-icon {
     @apply w-11 h-11 rounded-xl flex items-center justify-center shadow-xs transition-[background-color,color,transform] duration-150 ease-smooth active:scale-[0.98] shrink-0;
@@ -105,7 +105,7 @@ html, body { margin: 0 !important; padding: 0 !important; width: 100% !important
     @apply bg-surface-subtle p-3 sm:p-4 rounded-xl border border-line flex items-center justify-between;
   }
   .report-hero {
-    @apply bg-brand-700 p-3.5 sm:p-4 rounded-xl text-white flex items-center justify-between border border-brand-800;
+    @apply bg-tosca-glass p-3.5 sm:p-4 rounded-xl text-white flex items-center justify-between;
   }
   .scroll-container {
     -webkit-overflow-scrolling: touch;
@@ -118,6 +118,18 @@ html, body { margin: 0 !important; padding: 0 !important; width: 100% !important
   .cv-row {
     content-visibility: auto;
     contain-intrinsic-size: auto 56px;
+  }
+}
+
+/* TOSCA GRADIENT GLASS (TANPA BACKDROP-BLUR AGAR RINGAN DI HP KASIR) */
+@layer utilities {
+  .bg-tosca-glass {
+    background-color: #0AA79A;
+    background-image:
+      radial-gradient(circle at 92% 10%, rgba(255, 255, 255, 0.28) 0%, rgba(255, 255, 255, 0.09) 30%, rgba(255, 255, 255, 0) 62%),
+      linear-gradient(135deg, #065F5B 0%, #0AA79A 55%, #12C2B2 100%);
+    border: 1px solid rgba(255, 255, 255, 0.26);
+    box-shadow: 0 6px 16px -3px rgba(10, 167, 154, 0.30), inset 0 1px 0 rgba(255, 255, 255, 0.28);
   }
 }
 

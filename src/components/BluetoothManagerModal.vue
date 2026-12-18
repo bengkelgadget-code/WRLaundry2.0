@@ -125,7 +125,7 @@ watch(() => props.isOpen, (newVal) => {
       <!-- Header -->
       <div class="px-5 py-4 border-b border-brand-200 flex justify-between items-center bg-brand-50 z-20">
         <div class="flex items-center gap-2.5">
-            <span class="w-9 h-9 rounded-xl bg-brand-700 text-white flex items-center justify-center text-lg shrink-0"><i class="ph-bold ph-printer"></i></span>
+            <span class="w-9 h-9 rounded-xl bg-tosca-glass text-white flex items-center justify-center text-lg shrink-0"><i class="ph-bold ph-printer"></i></span>
             <h3 class="text-lg font-black text-ink tracking-tight">Printer Bluetooth</h3>
         </div>
         <button type="button" @click="close" class="w-11 h-11 bg-surface border border-line text-muted rounded-full flex items-center justify-center hover:bg-danger-50 hover:text-danger-700 active:scale-[0.98] transition-[background-color,color,transform] duration-150">

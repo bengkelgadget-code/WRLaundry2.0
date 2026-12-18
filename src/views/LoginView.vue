@@ -42,8 +42,8 @@ const handleLogin = async () => {
 <template>
     <div class="fixed inset-0 bg-brand-50 z-[100] flex flex-col items-center justify-center p-6">
         <div class="bg-surface border border-brand-200 rounded-2xl shadow-md w-full max-w-md overflow-hidden flex flex-col fade-in z-10">
-            <div class="p-8 pb-7 bg-brand-700 text-white flex flex-col items-center relative border-b border-brand-800">
-                <div class="w-16 h-16 bg-brand-800 border border-brand-600 rounded-2xl flex items-center justify-center mb-4 shadow-xs overflow-hidden">
+            <div class="p-8 pb-7 bg-tosca-glass text-white flex flex-col items-center relative border-b border-white/20">
+                <div class="w-16 h-16 bg-white/15 border border-white/25 rounded-2xl flex items-center justify-center mb-4 shadow-xs overflow-hidden">
                     <i class="ph-bold ph-washing-machine text-3xl text-white"></i>
                 </div>
                 <h2 class="text-2xl font-black text-white tracking-tight mb-1 text-center">Waroenk Laundry</h2>

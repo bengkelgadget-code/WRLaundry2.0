@@ -276,10 +276,10 @@ const startScan = async () => {
 <template>
     <div class="flex-1 flex flex-col h-full w-full overflow-hidden relative bg-surface-subtle">
         <!-- Header POS -->
-        <div class="px-4 py-3 bg-brand-700 border-b border-brand-800 text-white flex justify-center items-center z-20 shrink-0 shadow-xs w-full">
+        <div class="px-4 py-3 bg-tosca-glass border-b border-white/20 text-white flex justify-center items-center z-20 shrink-0 w-full">
             <div class="w-full max-w-3xl flex items-center justify-between gap-2">
                 <div class="flex items-center gap-2.5 min-w-0">
-                    <div class="w-9 h-9 bg-brand-800 border border-brand-600 rounded-xl flex items-center justify-center overflow-hidden shrink-0"><i class="ph-bold ph-washing-machine text-white text-lg"></i></div>
+                    <div class="w-9 h-9 bg-white/15 border border-white/25 rounded-xl flex items-center justify-center overflow-hidden shrink-0"><i class="ph-bold ph-washing-machine text-white text-lg"></i></div>
                     <h1 class="font-black text-white tracking-tight text-lg truncate">Waroenk Laundry POS</h1>
                 </div>
                 <div class="flex items-center gap-2 shrink-0">
@@ -287,7 +287,7 @@ const startScan = async () => {
                         v-if="String(store.currentUser?.Role || '').toUpperCase() === 'ADMIN'"
                         @click="goAdmin"
                         title="Dashboard Admin"
-                        class="ui-btn-icon bg-brand-800 border border-brand-600 text-white hover:bg-brand-800"
+                        class="ui-btn-icon bg-white/15 border border-white/25 text-white hover:bg-white/25"
                     >
                         <i class="ph-bold ph-squares-four text-lg"></i>
                     </button>
@@ -295,7 +295,7 @@ const startScan = async () => {
                         id="btn-pos-printer"
                         @click="store.isBluetoothModalOpen = true"
                         :title="store.connectedPrinter ? `Printer Terhubung: ${store.connectedPrinter.name}` : 'Hubungkan Printer Bluetooth'"
-                        class="relative ui-btn-icon bg-brand-800 border border-brand-600 text-white hover:bg-brand-800"
+                        class="relative ui-btn-icon bg-white/15 border border-white/25 text-white hover:bg-white/25"
                     >
                         <i class="ph-bold ph-printer text-lg"></i>
                         <div v-if="store.connectedPrinter" class="absolute -top-1 -right-1 w-3.5 h-3.5 bg-success-500 border-2 border-brand-700 rounded-full"></div>
@@ -304,7 +304,7 @@ const startScan = async () => {
                         id="btn-pos-settings"
                         @click="router.push('/admin/pengaturan')"
                         title="Pengaturan Aplikasi"
-                        class="ui-btn-icon bg-brand-800 border border-brand-600 text-white hover:bg-brand-800"
+                        class="ui-btn-icon bg-white/15 border border-white/25 text-white hover:bg-white/25"
                     >
                         <i class="ph-bold ph-gear text-lg"></i>
                     </button>
@@ -425,7 +425,7 @@ const startScan = async () => {
         <!-- Footer POS -->
         <div class="fixed bottom-0 left-0 w-full bg-surface border-t-2 border-brand-200 pt-2.5 px-4 shadow-sm z-30 flex justify-center" style="padding-bottom: max(0.625rem, env(safe-area-inset-bottom, 0px));">
             <div class="w-full max-w-3xl">
-                <button @click="openAddTransaction" class="w-full min-h-[48px] bg-brand-700 hover:bg-brand-800 text-white font-black tracking-wide py-3 rounded-xl shadow-xs flex items-center justify-center text-sm transition-[background-color,transform] duration-150 ease-smooth active:scale-[0.98]"><i class="ph-bold ph-plus-circle text-lg mr-2"></i> TAMBAH TRX BARU</button>
+                <button @click="openAddTransaction" class="w-full min-h-[48px] bg-tosca-glass hover:brightness-105 text-white font-black tracking-wide py-3 rounded-xl flex items-center justify-center text-sm transition-[filter,transform] duration-150 ease-smooth active:scale-[0.98]"><i class="ph-bold ph-plus-circle text-lg mr-2"></i> TAMBAH TRX BARU</button>
             </div>
         </div>
 
@@ -434,7 +434,7 @@ const startScan = async () => {
         <div v-if="isDetailModalOpen" class="fixed inset-0 bg-ink/60 z-[9999] flex items-end sm:items-center justify-center sm:p-4">
             <div class="modal-panel bg-surface rounded-t-2xl sm:rounded-2xl shadow-md border border-line w-full max-w-md flex flex-col overflow-hidden max-h-[90vh] mx-auto">
                 <div class="px-5 py-4 border-b border-brand-200 flex justify-between items-center bg-brand-50 z-20 shrink-0">
-                    <h3 class="text-lg font-black text-ink tracking-tight flex items-center gap-2"><span class="w-8 h-8 rounded-lg bg-brand-700 text-white flex items-center justify-center text-base"><i class="ph-bold ph-receipt"></i></span> Edit / Update Transaksi</h3>
+                    <h3 class="text-lg font-black text-ink tracking-tight flex items-center gap-2"><span class="w-8 h-8 rounded-lg bg-tosca-glass text-white flex items-center justify-center text-base"><i class="ph-bold ph-receipt"></i></span> Edit / Update Transaksi</h3>
                     <button type="button" @click="closeDetailModal" class="w-11 h-11 bg-surface text-muted border border-line rounded-full flex items-center justify-center hover:bg-danger-50 hover:text-danger-700 active:scale-[0.98] transition-[background-color,color,transform] duration-150"><i class="ph-bold ph-x text-lg"></i></button>
                 </div>
                 
@@ -495,7 +495,7 @@ const startScan = async () => {
         <div v-if="isSuccessModalOpen" class="fixed inset-0 bg-ink/70 z-[9999] flex items-center justify-center p-4">
             <div class="modal-panel bg-surface rounded-2xl shadow-md border border-line w-full max-w-sm flex flex-col relative overflow-hidden max-h-[85vh]">
                 <div class="px-5 py-4 border-b border-brand-200 flex justify-between items-center bg-brand-50 z-20 shrink-0">
-                    <h3 class="text-lg font-black text-ink tracking-tight flex items-center gap-2"><span class="w-8 h-8 rounded-lg bg-brand-700 text-white flex items-center justify-center text-base"><i class="ph-bold ph-check-circle"></i></span> Preview Nota</h3>
+                    <h3 class="text-lg font-black text-ink tracking-tight flex items-center gap-2"><span class="w-8 h-8 rounded-lg bg-tosca-glass text-white flex items-center justify-center text-base"><i class="ph-bold ph-check-circle"></i></span> Preview Nota</h3>
                     <button type="button" @click="closeSuccessModal" class="w-11 h-11 bg-surface border border-line text-muted rounded-full flex items-center justify-center hover:bg-danger-50 hover:text-danger-700 active:scale-[0.98] transition-[background-color,color,transform] duration-150">
                         <i class="ph-bold ph-x text-lg"></i>
                     </button>

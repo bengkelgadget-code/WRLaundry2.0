@@ -299,7 +299,7 @@ onMounted(async () => {
       >
         <div class="bg-surface rounded-2xl shadow-md max-w-sm w-full p-5 border border-line modal-panel">
           <div class="flex items-center gap-3 mb-3">
-            <div class="w-11 h-11 rounded-2xl bg-brand-700 text-white flex items-center justify-center shrink-0">
+            <div class="w-11 h-11 rounded-2xl bg-tosca-glass text-white flex items-center justify-center shrink-0">
               <i class="ph-bold ph-shield-check text-xl"></i>
             </div>
             <div>
@@ -345,7 +345,7 @@ onMounted(async () => {
               type="button"
               @click="store.confirmInitialPermissions()"
               :disabled="store.isRequestingPermissions"
-              class="flex-[1.3] min-h-[44px] py-2.5 rounded-xl bg-brand-700 hover:bg-brand-800 text-white text-xs font-bold shadow-xs active:scale-[0.98] transition-[background-color,transform] duration-150 disabled:opacity-60 flex items-center justify-center gap-1.5"
+              class="flex-[1.3] min-h-[44px] py-2.5 rounded-xl bg-tosca-glass hover:brightness-105 text-white text-xs font-bold active:scale-[0.98] transition-[filter,transform] duration-150 disabled:opacity-60 flex items-center justify-center gap-1.5"
             >
               <i v-if="store.isRequestingPermissions" class="ph-bold ph-spinner animate-spin"></i>
               <span>{{ store.isRequestingPermissions ? 'Meminta Izin...' : 'Izinkan Sekarang' }}</span>

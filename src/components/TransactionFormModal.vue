@@ -943,7 +943,7 @@ watch(() => props.isOpen, (newVal) => {
                     <div class="px-5 py-3.5 border-b border-brand-200 flex justify-between items-center bg-brand-50 z-20 shrink-0">
                         <div class="w-full flex justify-between items-center">
                             <h3 class="text-lg font-black text-ink tracking-tight flex items-center gap-2.5">
-                                <span class="w-9 h-9 rounded-xl bg-brand-700 text-white flex items-center justify-center text-base shrink-0">
+                                <span class="w-9 h-9 rounded-xl bg-tosca-glass text-white flex items-center justify-center text-base shrink-0">
                                     <i class="ph-bold" :class="isEditMode ? 'ph-pencil-simple' : 'ph-plus-circle'"></i>
                                 </span>
                                 {{ isEditMode ? 'Edit Transaksi' : 'Transaksi Baru' }}

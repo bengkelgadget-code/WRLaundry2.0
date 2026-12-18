@@ -185,7 +185,7 @@ const hasPendingPhotoUpload = computed(() => Boolean(formData.value?.ID && store
             <!-- Header (View Mode) -->
             <div v-if="isViewOnly" class="px-5 sm:px-6 py-3.5 border-b border-brand-200 flex justify-between items-center bg-brand-50 z-20 shrink-0">
                 <h3 class="text-base sm:text-lg font-black text-ink tracking-tight flex items-center gap-2.5">
-                    <span class="w-9 h-9 rounded-xl bg-brand-700 text-white flex items-center justify-center text-base shrink-0"><i class="ph-bold ph-receipt"></i></span> Detail Transaksi
+                    <span class="w-9 h-9 rounded-xl bg-tosca-glass text-white flex items-center justify-center text-base shrink-0"><i class="ph-bold ph-receipt"></i></span> Detail Transaksi
                 </h3>
                 <div class="flex items-center gap-2">
                     <button @click="$emit('edit', formData)" title="Edit Transaksi" class="w-11 h-11 bg-warning-50 border border-warning-200 text-warning-800 rounded-full flex items-center justify-center hover:bg-warning-100 active:scale-[0.98] transition-[background-color,transform] duration-150">

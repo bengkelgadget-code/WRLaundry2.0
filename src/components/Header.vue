@@ -28,7 +28,7 @@ const loadMoreData = () => {
                 <i class="ph-bold ph-list text-xl"></i>
             </button>
             <div class="flex items-center gap-2.5 min-w-0">
-                <span class="hidden sm:inline-block w-1.5 h-6 rounded-full bg-brand-600 shrink-0"></span>
+                <span class="hidden sm:inline-block w-1.5 h-6 rounded-full bg-tosca-glass shrink-0"></span>
                 <h1 class="text-lg sm:text-xl font-black text-ink tracking-tight truncate">{{ title }}</h1>
             </div>
         </div>
@@ -37,7 +37,7 @@ const loadMoreData = () => {
                 v-if="store.hasMoreProduksi"
                 @click="loadMoreData"
                 :disabled="store.isLoadingMoreProduksi"
-                class="flex items-center gap-1.5 min-h-[44px] text-white bg-brand-700 hover:bg-brand-800 border border-brand-800 px-3 py-2 rounded-xl text-xs font-bold shadow-xs active:scale-[0.98] transition-[background-color,color,transform] duration-150 ease-smooth disabled:opacity-60 num-tabular"
+                class="flex items-center gap-1.5 min-h-[44px] text-white bg-tosca-glass hover:brightness-105 px-3 py-2 rounded-xl text-xs font-bold active:scale-[0.98] transition-[filter,transform] duration-150 ease-smooth disabled:opacity-60 num-tabular"
                 title="Muat 200 transaksi lebih lama"
             >
                 <i :class="['ph-bold text-sm', store.isLoadingMoreProduksi ? 'ph-spinner animate-spin' : 'ph-clock-counter-clockwise']"></i>
