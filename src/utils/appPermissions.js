@@ -155,8 +155,13 @@ export const ensureBluetoothPermissions = async ({
 
   let requestedStatus = null;
   try {
-    // Minta HANYA alias 'bluetooth-31' (BLUETOOTH_CONNECT & BLUETOOTH_SCAN) agar tidak meminta izin lokasi
-    requestedStatus = await bluetoothSerial.requestPermissions({ permissions: [BT_API_31_ALIAS] });
+    // Minta kedua alias: Android 12+ memakai 'bluetooth-31' (BLUETOOTH_CONNECT &
+    // BLUETOOTH_SCAN, neverForLocation). Android 11 ke bawah memakai alias legacy
+    // 'bluetooth' yang mencakup izin lokasi (dibatasi maxSdkVersion 30 di manifest)
+    // karena scan Bluetooth klasik di Android lama wajib izin lokasi.
+    requestedStatus = await bluetoothSerial.requestPermissions({
+      permissions: [BT_API_31_ALIAS, BT_LEGACY_ALIAS],
+    });
   } catch (err) {
     if (isUnimplementedError(err)) {
       return {
@@ -198,13 +203,13 @@ export const ensureBluetoothPermissions = async ({
 };
 
 export const BT_PERMISSION_DENIED_MESSAGE =
-  'Izin Bluetooth / Perangkat di Sekitar ditolak. Buka Pengaturan HP -> Aplikasi -> Waroenk Laundry -> Izin -> Perangkat di sekitar, pilih Izinkan, lalu tekan Refresh.';
+  'Izin Bluetooth ditolak. Buka Pengaturan HP -> Aplikasi -> Waroenk Laundry -> Izin, izinkan Perangkat di sekitar (Android 12+) atau Lokasi (Android 11 ke bawah, wajib untuk scan Bluetooth), lalu tekan Refresh.';
 
 export const BT_DISABLED_MESSAGE =
   'Bluetooth HP sedang mati. Silakan nyalakan Bluetooth dari panel cepat atau Pengaturan HP, lalu tekan Refresh.';
 
 export const BT_DEVICE_NOT_FOUND_MESSAGE =
-  'Perangkat printer tidak ditemukan. Pastikan printer menyala, berada dekat HP, dan sudah di-pairing lewat Pengaturan Bluetooth HP.';
+  'Perangkat printer tidak ditemukan. Pastikan printer menyala, berada dekat HP, dan sudah di-pairing lewat Pengaturan Bluetooth HP. Di Android 11 ke bawah, Lokasi/GPS HP juga harus menyala saat scan.';
 
 export const CAMERA_PERMISSION_DENIED_MESSAGE =
   'Akses kamera ditolak. Buka Pengaturan HP -> Aplikasi -> Waroenk Laundry -> Izin -> Kamera dan pilih Izinkan untuk menggunakan fitur ini.';
