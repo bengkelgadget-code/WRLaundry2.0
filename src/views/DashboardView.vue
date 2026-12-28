@@ -437,7 +437,7 @@ const formatRupiah = (angka) => {
                                         id="select-report-period"
                                         v-model="reportPeriod"
                                         aria-label="Pilih periode laporan"
-                                        class="min-h-[36px] pl-2.5 pr-7 py-1 rounded-lg bg-brand-50 border border-brand-200 text-[0.6875rem] font-black uppercase tracking-wider text-brand-700 outline-none focus:border-brand-500 focus:ring-2 focus:ring-brand-100 cursor-pointer appearance-none bg-[url('data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIGZpbGw9Im5vbmUiIHZpZXdCb3g9IjAgMCAyNCAyNCIgc3Ryb2tlPSIjMDc4NTc4Ij48cGF0aCBzdHJva2UtbGluZWNhcD0icm91bmQiIHN0cm9rZS1saW5lam9pbj0icm91bmQiIHN0cm9rZS13aWR0aD0iMi41IiBkPSJNMTkgOWwtNyA3LTctNyIvPjwvc3ZnPg==')] bg-[length:13px_13px] bg-[right_7px_center] bg-no-repeat"
+                                        class="min-h-[44px] pl-2.5 pr-7 py-2 rounded-lg bg-brand-50 border border-brand-200 text-[0.6875rem] font-black uppercase tracking-wider text-brand-700 outline-none focus:border-brand-500 focus:ring-2 focus:ring-brand-100 cursor-pointer appearance-none bg-[url('data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIGZpbGw9Im5vbmUiIHZpZXdCb3g9IjAgMCAyNCAyNCIgc3Ryb2tlPSIjMDc4NTc4Ij48cGF0aCBzdHJva2UtbGluZWNhcD0icm91bmQiIHN0cm9rZS1saW5lam9pbj0icm91bmQiIHN0cm9rZS13aWR0aD0iMi41IiBkPSJNMTkgOWwtNyA3LTctNyIvPjwvc3ZnPg==')] bg-[length:13px_13px] bg-[right_7px_center] bg-no-repeat"
                                     >
                                         <option v-for="opt in REPORT_PERIOD_OPTIONS" :key="opt.id" :value="opt.id">{{ opt.name }}</option>
                                     </select>
