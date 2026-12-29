@@ -40,9 +40,9 @@ const handleLogin = async () => {
 </script>
 
 <template>
-    <div class="fixed inset-0 bg-brand-50 z-[100] flex flex-col items-center justify-center p-6">
-        <div class="bg-surface border border-brand-200 rounded-2xl shadow-md w-full max-w-md overflow-hidden flex flex-col fade-in z-10">
-            <div class="p-8 pb-7 bg-tosca-glass text-white flex flex-col items-center relative border-b border-white/20">
+    <div id="login-screen" class="fixed inset-0 bg-brand-50 z-[100] flex flex-col items-center justify-center p-6">
+        <div id="login-card" class="bg-surface border border-brand-200 rounded-2xl shadow-md w-full max-w-md overflow-hidden flex flex-col fade-in z-10">
+            <div id="login-hero-banner" class="p-8 pb-7 bg-tosca-glass text-white flex flex-col items-center relative border-b border-white/20">
                 <div class="w-16 h-16 bg-white/15 border border-white/25 rounded-2xl flex items-center justify-center mb-4 shadow-xs overflow-hidden">
                     <i class="ph-bold ph-washing-machine text-3xl text-white"></i>
                 </div>

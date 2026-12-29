@@ -382,7 +382,7 @@ const formatRupiah = (angka) => {
 <template>
     <div class="p-3.5 sm:p-6 w-full h-full flex-1 flex flex-col overflow-y-auto overflow-x-hidden scroll-container min-h-0">
         <!-- 1. TOP OPERATIONAL KPI CARDS (3 KOLOM SIMETRIS DI SEMUA UKURAN) -->
-        <div class="grid grid-cols-3 gap-2 sm:gap-4 mb-4 sm:mb-6 shrink-0">
+        <div id="dashboard-kpi-grid" class="grid grid-cols-3 gap-2 sm:gap-4 mb-4 sm:mb-6 shrink-0">
             <div v-for="k in kpiSummaryCards" :key="k.key" :class="['rounded-2xl p-2.5 sm:p-4 border shadow-xs flex flex-col sm:flex-row sm:items-center gap-2 sm:gap-3.5', k.cardCls]">
                 <div :class="['w-9 h-9 sm:w-11 sm:h-11 rounded-xl text-white flex items-center justify-center text-lg sm:text-xl shrink-0', k.iconBg]">
                     <i :class="['ph-fill', k.icon]"></i>
@@ -437,11 +437,11 @@ const formatRupiah = (angka) => {
                                         id="select-report-period"
                                         v-model="reportPeriod"
                                         aria-label="Pilih periode laporan"
-                                        class="min-h-[44px] pl-2.5 pr-7 py-2 rounded-lg bg-brand-50 border border-brand-200 text-[0.6875rem] font-black uppercase tracking-wider text-brand-700 outline-none focus:border-brand-500 focus:ring-2 focus:ring-brand-100 cursor-pointer appearance-none bg-[url('data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIGZpbGw9Im5vbmUiIHZpZXdCb3g9IjAgMCAyNCAyNCIgc3Ryb2tlPSIjMDc4NTc4Ij48cGF0aCBzdHJva2UtbGluZWNhcD0icm91bmQiIHN0cm9rZS1saW5lam9pbj0icm91bmQiIHN0cm9rZS13aWR0aD0iMi41IiBkPSJNMTkgOWwtNyA3LTctNyIvPjwvc3ZnPg==')] bg-[length:13px_13px] bg-[right_7px_center] bg-no-repeat"
+                                        class="min-h-[44px] h-[44px] pl-3 pr-8 py-2 rounded-xl bg-brand-50 border border-brand-200 text-xs font-black uppercase tracking-wider text-brand-700 outline-none focus:border-brand-500 focus:ring-2 focus:ring-brand-100 cursor-pointer appearance-none bg-[url('data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIGZpbGw9Im5vbmUiIHZpZXdCb3g9IjAgMCAyNCAyNCIgc3Ryb2tlPSIjMDc4NTc4Ij48cGF0aCBzdHJva2UtbGluZWNhcD0icm91bmQiIHN0cm9rZS1saW5lam9pbj0icm91bmQiIHN0cm9rZS13aWR0aD0iMi41IiBkPSJNMTkgOWwtNyA3LTctNyIvPjwvc3ZnPg==')] bg-[length:14px_14px] bg-[right_9px_center] bg-no-repeat"
                                     >
                                         <option v-for="opt in REPORT_PERIOD_OPTIONS" :key="opt.id" :value="opt.id">{{ opt.name }}</option>
                                     </select>
-                                    <span v-if="activeReportCard.id === 'mingguan'" class="text-[0.625rem] font-bold text-brand-700 bg-surface border border-brand-200 px-2 py-0.5 rounded-md">Periode 7 Hari</span>
+                                    <span v-if="activeReportCard.id === 'mingguan'" id="report-period-badge" class="text-[0.625rem] font-bold text-brand-700 bg-surface border border-brand-200 px-2 py-0.5 rounded-md">Periode 7 Hari</span>
                                 </div>
                                 <h4 id="report-period-label" class="text-xs sm:text-sm font-extrabold text-ink leading-snug num-tabular">{{ activeReportCard.stats.periodLabel }}</h4>
                             </div>
@@ -476,7 +476,7 @@ const formatRupiah = (angka) => {
                                     <p class="text-[0.6875rem] font-extrabold uppercase tracking-wider mb-1 text-brand-700">Beban Masuk • {{ activeReportCard.stats.trx }} Order</p>
                                     <div class="flex items-baseline gap-1.5">
                                         <span id="report-total-kg" class="text-2xl sm:text-3xl font-black text-ink tracking-tight leading-none num-tabular">{{ activeReportCard.stats.kg }}</span>
-                                        <span class="text-xs font-black uppercase bg-surface px-1.5 py-0.5 rounded border border-brand-200 text-brand-700">KG</span>
+                                        <span id="report-kg-pill" class="text-xs font-black uppercase bg-surface px-1.5 py-0.5 rounded border border-brand-200 text-brand-700">KG</span>
                                     </div>
                                     <p class="text-[0.625rem] font-semibold text-muted mt-1.5">Akumulasi berat kiloan aktif pada periode terpilih</p>
                                 </div>

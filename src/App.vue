@@ -8,6 +8,13 @@ import { useRouter } from 'vue-router';
 
 const store = useAppStore();
 const router = useRouter();
+// Pastikan atribut tema sinkron juga saat App di-mount langsung
+try {
+  const savedTheme = localStorage.getItem('waroenk_theme');
+  document.documentElement.setAttribute('data-theme', savedTheme === 'kasirlaris' ? 'kasirlaris' : 'tosca');
+} catch (_) {
+  document.documentElement.setAttribute('data-theme', 'tosca');
+}
 const pillDismissed = ref(false);
 const showExitConfirmModal = ref(false);
 const isResettingLocalData = ref(false);

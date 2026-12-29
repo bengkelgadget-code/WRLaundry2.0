@@ -4,6 +4,32 @@
 
 /* BASE RESET & APP LAYOUT */
 :root {
+  /* RGB channels for Tailwind v3 opacity modifier support */
+  --rgb-brand-50: 239 253 249;   /* #EFFDF9 */
+  --rgb-brand-100: 204 251 241;  /* #CCFBF1 */
+  --rgb-brand-200: 153 246 228;  /* #99F6E4 */
+  --rgb-brand-300: 94 234 212;   /* #5EEAD4 */
+  --rgb-brand-400: 45 212 191;   /* #2DD4BF */
+  --rgb-brand-500: 18 194 178;   /* #12C2B2 */
+  --rgb-brand-600: 10 167 154;   /* #0AA79A */
+  --rgb-brand-700: 7 133 120;    /* #078578 */
+  --rgb-brand-800: 6 95 91;      /* #065F5B */
+  --rgb-brand-900: 11 61 57;     /* #0B3D39 */
+
+  --rgb-surface: 255 255 255;       /* #FFFFFF */
+  --rgb-surface-subtle: 242 250 248;/* #F2FAF8 */
+  --rgb-surface-muted: 230 245 241; /* #E6F5F1 */
+
+  --rgb-ink: 11 46 42;              /* #0B2E2A */
+  --rgb-ink-secondary: 18 63 58;    /* #123F3A */
+  --rgb-ink-body: 36 74 69;         /* #244A45 */
+
+  --rgb-muted: 66 102 97;           /* #426661 */
+  --rgb-muted-subtle: 100 133 128;  /* #648580 */
+
+  --rgb-line: 223 243 238;          /* #DFF3EE */
+  --rgb-line-strong: 196 229 221;   /* #C4E5DD */
+
   --color-brand: #0AA79A;
   --color-brand-dark: #078578;
   --color-brand-tint: #EFFDF9;
@@ -18,6 +44,48 @@
   --color-ink-body: #244A45;
   --color-muted: #426661;
   --ease-smooth: cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+/* OVERRIDE TEMA "KASIR LARIS" (NEO-BRUTALIST MINT) */
+[data-theme='kasirlaris'] {
+  --rgb-brand-50: 234 247 240;   /* #EAF7F0 */
+  --rgb-brand-100: 209 250 229;  /* #D1FAE5 */
+  --rgb-brand-200: 167 243 208;  /* #A7F3D0 */
+  --rgb-brand-300: 110 231 183;  /* #6EE7B7 */
+  --rgb-brand-400: 52 211 153;   /* #34D399 */
+  --rgb-brand-500: 52 211 153;   /* #34D399 */
+  --rgb-brand-600: 16 185 129;   /* #10B981 */
+  --rgb-brand-700: 4 120 87;     /* #047857 */
+  --rgb-brand-800: 6 95 70;      /* #065F46 */
+  --rgb-brand-900: 11 46 42;     /* #0B2E2A */
+
+  --rgb-surface: 255 255 255;       /* #FFFFFF */
+  --rgb-surface-subtle: 234 247 240;/* #EAF7F0 */
+  --rgb-surface-muted: 209 250 229; /* #D1FAE5 */
+
+  --rgb-ink: 11 46 42;              /* #0B2E2A */
+  --rgb-ink-secondary: 15 58 53;    /* #0F3A35 */
+  --rgb-ink-body: 19 66 59;         /* #13423B */
+
+  --rgb-muted: 46 79 74;            /* #2E4F4A */
+  --rgb-muted-subtle: 73 107 101;   /* #496B65 */
+
+  --rgb-line: 11 46 42;             /* #0B2E2A */
+  --rgb-line-strong: 11 46 42;      /* #0B2E2A */
+
+  --color-brand: #047857;
+  --color-brand-dark: #0B2E2A;
+  --color-brand-tint: #D1FAE5;
+  --color-brand-ring: #A7F3D0;
+  --color-surface: #FFFFFF;
+  --color-surface-subtle: #EAF7F0;
+  --color-surface-even: #F5FBF8;
+  --color-surface-row: #D1FAE5;
+  --color-line: #0B2E2A;
+  --color-line-strong: #0B2E2A;
+  --color-ink: #0B2E2A;
+  --color-ink-body: #13423B;
+  --color-muted: #2E4F4A;
 }
 
 html, body { margin: 0 !important; padding: 0 !important; width: 100% !important; height: 100% !important; overflow: hidden !important; overscroll-behavior: none !important; background-color: var(--color-surface-subtle); }
@@ -169,6 +237,413 @@ html, body { margin: 0 !important; padding: 0 !important; width: 100% !important
 #modal-staff-tx .slide-up-fade { position: relative; z-index: 5; }
 #modal-staff-tx .slide-up-fade:focus-within { z-index: 50; }
 #staff-modal-scroll-area { overflow-x: visible !important; }
+
+/* ==========================================================================
+   TEMA "KASIR LARIS" — NEO-BRUTALIST MINT (TANPA BACKDROP-BLUR)
+   ========================================================================== */
+[data-theme='kasirlaris'],
+[data-theme='kasirlaris'] body {
+  font-family: 'Plus Jakarta Sans', ui-sans-serif, system-ui, sans-serif;
+  font-weight: 600;
+  background-color: #EAF7F0;
+}
+
+[data-theme='kasirlaris'] #app-root,
+[data-theme='kasirlaris'] .font-sans {
+  font-family: 'Plus Jakarta Sans', ui-sans-serif, system-ui, sans-serif;
+}
+
+/* Latar grid mint tipis 22px (murni CSS) */
+[data-theme='kasirlaris'] body,
+[data-theme='kasirlaris'] #main-content,
+[data-theme='kasirlaris'] #loading,
+[data-theme='kasirlaris'] #data-error-overlay,
+[data-theme='kasirlaris'] #login-screen {
+  background-color: #EAF7F0;
+  background-image:
+    linear-gradient(to right, #CFE9DB 1px, transparent 1px),
+    linear-gradient(to bottom, #CFE9DB 1px, transparent 1px);
+  background-size: 22px 22px;
+}
+
+/* Tipografi poster ExtraBold 800 untuk judul & angka besar (ikon Phosphor tetap aman) */
+[data-theme='kasirlaris'] h1,
+[data-theme='kasirlaris'] h2,
+[data-theme='kasirlaris'] h3,
+[data-theme='kasirlaris'] h4,
+[data-theme='kasirlaris'] #report-total-amount,
+[data-theme='kasirlaris'] #report-total-kg {
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  line-height: 1.1;
+}
+
+[data-theme='kasirlaris'] .font-black,
+[data-theme='kasirlaris'] .font-extrabold {
+  font-weight: 800;
+  letter-spacing: -0.015em;
+}
+
+[data-theme='kasirlaris'] .num-tabular {
+  font-variant-numeric: tabular-nums;
+  font-feature-settings: "tnum" 1;
+}
+
+/* Kartu / panel / modal: border tebal 2.5px + shadow keras offset tanpa blur */
+[data-theme='kasirlaris'] .ui-card,
+[data-theme='kasirlaris'] .modal-panel,
+[data-theme='kasirlaris'] #dashboard-kpi-grid > div,
+[data-theme='kasirlaris'] #login-card {
+  background-color: #FFFFFF;
+  border: 2.5px solid #0B2E2A;
+  border-radius: 14px;
+  box-shadow: 4px 4px 0 #0B2E2A;
+}
+
+/* Kotak metrik & rincian di dalam kartu */
+[data-theme='kasirlaris'] .report-metric {
+  background-color: #EAF7F0;
+  border: 2px solid #0B2E2A;
+  border-radius: 12px;
+  box-shadow: 3px 3px 0 #0B2E2A;
+}
+
+[data-theme='kasirlaris'] #single-report-card .grid-cols-3 > div {
+  border: 2px solid #0B2E2A;
+  border-radius: 12px;
+  box-shadow: 3px 3px 0 #0B2E2A;
+}
+
+/* Kotak DP pastel kuning sesuai palet neo-brutalist */
+[data-theme='kasirlaris'] #single-report-card .grid-cols-3 > div.bg-warning-50 {
+  background-color: #FDE68A;
+}
+
+[data-theme='kasirlaris'] #single-report-card .grid-cols-3 > div.bg-success-50 {
+  background-color: #D1FAE5;
+}
+
+[data-theme='kasirlaris'] #single-report-card .grid-cols-3 > div.bg-orange-50 {
+  background-color: #FFEDD5;
+}
+
+/* Header internal kartu laporan (bg-surface-subtle di dalam ui-card tetap rata, tanpa grid) */
+[data-theme='kasirlaris'] .ui-card > div > .bg-surface-subtle,
+[data-theme='kasirlaris'] .ui-card .bg-surface-subtle {
+  background-color: #F4FBF7;
+  background-image: none;
+}
+
+[data-theme='kasirlaris'] #single-report-card .border-b {
+  border-bottom: 2px solid #0B2E2A;
+}
+
+/* Blok aksen besar: emerald solid #047857 (tanpa gradasi) */
+[data-theme='kasirlaris'] #report-total-box,
+[data-theme='kasirlaris'] .report-hero,
+[data-theme='kasirlaris'] #pengaturan-hero-banner,
+[data-theme='kasirlaris'] #login-hero-banner {
+  background-color: #047857;
+  background-image: none;
+  color: #FFFFFF;
+  border: 2.5px solid #0B2E2A;
+  border-radius: 14px;
+  box-shadow: 4px 4px 0 #0B2E2A;
+}
+
+/* Pill rincian di header laporan & metrik */
+[data-theme='kasirlaris'] #report-kg-pill {
+  background-color: #FDE68A;
+  color: #0B2E2A;
+  border: 2px solid #0B2E2A;
+  border-radius: 9999px;
+  box-shadow: 2px 2px 0 #0B2E2A;
+}
+
+[data-theme='kasirlaris'] #report-period-badge {
+  background-color: #FFFFFF;
+  color: #0B2E2A;
+  border: 2px solid #0B2E2A;
+  border-radius: 9999px;
+  box-shadow: 2px 2px 0 #0B2E2A;
+}
+
+/* Sidebar & header: mint / putih dengan border tebal 2.5px */
+[data-theme='kasirlaris'] aside {
+  background-color: #FFFFFF;
+  border-right: 2.5px solid #0B2E2A;
+  box-shadow: none;
+}
+
+[data-theme='kasirlaris'] aside > div:first-child {
+  background-color: #D1FAE5;
+  background-image: none;
+  color: #0B2E2A;
+  border-bottom: 2.5px solid #0B2E2A;
+  box-shadow: none;
+}
+
+[data-theme='kasirlaris'] aside > div:first-child span {
+  color: #0B2E2A !important;
+}
+
+[data-theme='kasirlaris'] aside > div:first-child button {
+  background-color: #FFFFFF;
+  color: #0B2E2A;
+  border: 2px solid #0B2E2A;
+  box-shadow: 2px 2px 0 #0B2E2A;
+}
+
+[data-theme='kasirlaris'] aside a.bg-tosca-glass,
+[data-theme='kasirlaris'] aside a.router-link-exact-active {
+  background-color: #D1FAE5;
+  background-image: none;
+  color: #0B2E2A;
+  border: 2px solid #0B2E2A;
+  box-shadow: 3px 3px 0 #0B2E2A;
+  font-weight: 800;
+}
+
+[data-theme='kasirlaris'] aside a.bg-tosca-glass i,
+[data-theme='kasirlaris'] aside a.router-link-exact-active i {
+  color: #0B2E2A;
+}
+
+[data-theme='kasirlaris'] aside > div:last-child {
+  background-color: #EAF7F0;
+  border-top: 2.5px solid #0B2E2A;
+}
+
+[data-theme='kasirlaris'] aside > div:last-child > div {
+  border: 2px solid #0B2E2A;
+  box-shadow: 3px 3px 0 #0B2E2A;
+}
+
+[data-theme='kasirlaris'] header,
+[data-theme='kasirlaris'] #staff-pos-header {
+  background-color: #FFFFFF;
+  background-image: none;
+  color: #0B2E2A;
+  border-bottom: 2.5px solid #0B2E2A;
+  box-shadow: none;
+}
+
+[data-theme='kasirlaris'] #staff-pos-header h1 {
+  color: #0B2E2A;
+}
+
+[data-theme='kasirlaris'] #staff-pos-header .ui-btn-icon,
+[data-theme='kasirlaris'] #staff-pos-header .w-9.h-9 {
+  background-color: #D1FAE5;
+  color: #0B2E2A;
+  border: 2px solid #0B2E2A;
+  border-radius: 9px;
+  box-shadow: 2px 2px 0 #0B2E2A;
+}
+
+[data-theme='kasirlaris'] #staff-pos-header .ui-btn-icon i,
+[data-theme='kasirlaris'] #staff-pos-header .w-9.h-9 i {
+  color: #0B2E2A;
+}
+
+[data-theme='kasirlaris'] #staff-pos-header .ui-btn-icon.bg-danger-700 {
+  background-color: #FFE4E6;
+  color: #BE123C;
+}
+
+[data-theme='kasirlaris'] #staff-pos-header .ui-btn-icon.bg-danger-700 i {
+  color: #BE123C;
+}
+
+/* Tombol utama: hijau terang #34D399, teks #0B2E2A tebal, efek tekan fisik */
+[data-theme='kasirlaris'] .ui-btn-brand,
+[data-theme='kasirlaris'] button.bg-tosca-glass {
+  background-color: #34D399;
+  background-image: none;
+  color: #0B2E2A;
+  border: 2.5px solid #0B2E2A;
+  border-radius: 12px;
+  box-shadow: 4px 4px 0 #0B2E2A;
+  font-weight: 800;
+  min-height: 44px;
+}
+
+[data-theme='kasirlaris'] .ui-btn-brand:hover:not(:disabled),
+[data-theme='kasirlaris'] button.bg-tosca-glass:hover:not(:disabled) {
+  filter: brightness(0.97);
+}
+
+[data-theme='kasirlaris'] .ui-btn-brand:active:not(:disabled),
+[data-theme='kasirlaris'] button.bg-tosca-glass:active:not(:disabled),
+[data-theme='kasirlaris'] .ui-btn-icon:active:not(:disabled) {
+  transform: translate(2px, 2px);
+  box-shadow: 2px 2px 0 #0B2E2A;
+}
+
+/* Kotak ikon & chip kecil: mint #D1FAE5, border 2px, radius 9px, shadow 3px */
+[data-theme='kasirlaris'] .ui-icon-chip,
+[data-theme='kasirlaris'] #dashboard-kpi-grid > div > div:first-child,
+[data-theme='kasirlaris'] #single-report-card .w-10.bg-tosca-glass,
+[data-theme='kasirlaris'] #single-report-card .w-11.bg-tosca-glass,
+[data-theme='kasirlaris'] #pengaturan-hero-banner .w-10,
+[data-theme='kasirlaris'] #login-hero-banner .w-16,
+[data-theme='kasirlaris'] aside > div:last-child .bg-tosca-glass,
+[data-theme='kasirlaris'] .modal-panel span.bg-tosca-glass,
+[data-theme='kasirlaris'] #permission-onboarding-modal .bg-tosca-glass:not(button) {
+  background-color: #D1FAE5;
+  background-image: none;
+  color: #0B2E2A;
+  border: 2px solid #0B2E2A;
+  border-radius: 9px;
+  box-shadow: 3px 3px 0 #0B2E2A;
+}
+
+[data-theme='kasirlaris'] .ui-icon-chip i,
+[data-theme='kasirlaris'] #dashboard-kpi-grid > div > div:first-child i,
+[data-theme='kasirlaris'] #single-report-card .w-10.bg-tosca-glass i,
+[data-theme='kasirlaris'] #pengaturan-hero-banner .w-10 i,
+[data-theme='kasirlaris'] #login-hero-banner .w-16 i,
+[data-theme='kasirlaris'] .modal-panel span.bg-tosca-glass i,
+[data-theme='kasirlaris'] #permission-onboarding-modal .bg-tosca-glass:not(button) i {
+  color: #0B2E2A;
+}
+
+/* Accent vertical bar di judul */
+[data-theme='kasirlaris'] span.bg-tosca-glass.rounded-full {
+  background-color: #047857;
+  background-image: none;
+  border: 1.5px solid #0B2E2A;
+  box-shadow: none;
+}
+
+/* Chip status: warna semantik tetap + border 2px #0B2E2A */
+[data-theme='kasirlaris'] .badge-chip {
+  border: 2px solid #0B2E2A;
+  font-weight: 800;
+  box-shadow: 2px 2px 0 #0B2E2A;
+}
+
+/* Input, select, textarea: border 2px #0B2E2A, tanpa shadow diam, shadow keras saat fokus */
+[data-theme='kasirlaris'] .ui-input,
+[data-theme='kasirlaris'] #main-content input:not([type='range']):not([type='checkbox']):not([type='radio']):not([type='file']):not(.bg-transparent),
+[data-theme='kasirlaris'] #main-content select,
+[data-theme='kasirlaris'] #main-content textarea,
+[data-theme='kasirlaris'] #main-content div:has(> input.bg-transparent) {
+  background-color: #FFFFFF;
+  border: 2px solid #0B2E2A;
+  border-radius: 12px;
+  box-shadow: none;
+  color: #0B2E2A;
+}
+
+[data-theme='kasirlaris'] .ui-input:focus,
+[data-theme='kasirlaris'] #main-content input:not([type='range']):not([type='checkbox']):not([type='radio']):not([type='file']):not(.bg-transparent):focus,
+[data-theme='kasirlaris'] #main-content select:focus,
+[data-theme='kasirlaris'] #main-content textarea:focus,
+[data-theme='kasirlaris'] #main-content div:has(> input.bg-transparent):focus-within {
+  border-color: #0B2E2A;
+  box-shadow: 3px 3px 0 #0B2E2A;
+  outline: none;
+}
+
+[data-theme='kasirlaris'] #main-content input.bg-transparent,
+[data-theme='kasirlaris'] #main-content input.bg-transparent:focus {
+  background-color: transparent;
+  border: none;
+  border-radius: 0;
+  box-shadow: none;
+  outline: none;
+}
+
+/* Cegah kontras gelap-di-atas-gelap pada tombol disabled / hover bg-line */
+[data-theme='kasirlaris'] #btn-apply-bulk:disabled,
+[data-theme='kasirlaris'] #btn-save-settings:disabled {
+  background-color: #E2EFE8;
+  color: #496B65;
+  border: 2px solid #0B2E2A;
+  box-shadow: none;
+  opacity: 0.9;
+}
+
+[data-theme='kasirlaris'] button.hover\:bg-line:hover:not(:disabled) {
+  background-color: #A7F3D0;
+}
+
+/* Toolbar & kartu tabel Data Transaksi tetap rapi tanpa memotong kolom Cari */
+[data-theme='kasirlaris'] .bg-surface.rounded-2xl:has(.table-modern) {
+  border: 2.5px solid #0B2E2A;
+  border-radius: 14px;
+  box-shadow: 4px 4px 0 #0B2E2A;
+}
+
+[data-theme='kasirlaris'] .border-b:has(#bulk-action-bar) {
+  flex-wrap: wrap;
+  border-bottom: 2px solid #0B2E2A;
+}
+
+[data-theme='kasirlaris'] .border-b:has(#bulk-action-bar) > div:first-child {
+  flex-shrink: 1;
+}
+
+[data-theme='kasirlaris'] .theme-picker-card[aria-checked='true'] {
+  background-color: #D1FAE5;
+  border: 2.5px solid #0B2E2A;
+  box-shadow: 3px 3px 0 #0B2E2A;
+}
+
+[data-theme='kasirlaris'] .theme-picker-card[aria-checked='false'] {
+  background-color: #FFFFFF;
+  border: 2px solid #0B2E2A;
+  box-shadow: none;
+}
+
+/* Tabel Data Transaksi: header mint ExtraBold, garis baris 1.5px #0B2E2A */
+[data-theme='kasirlaris'] .table-modern th {
+  background-color: #D1FAE5;
+  color: #0B2E2A;
+  font-weight: 800;
+  border-bottom: 2.5px solid #0B2E2A;
+}
+
+[data-theme='kasirlaris'] .table-modern td {
+  border-bottom: 1.5px solid #0B2E2A;
+  color: #0B2E2A;
+}
+
+[data-theme='kasirlaris'] .table-modern tbody tr:hover {
+  background-color: #EAF7F0;
+}
+
+[data-theme='kasirlaris'] .table-modern tbody tr:hover td {
+  border-bottom-color: #0B2E2A;
+}
+
+[data-theme='kasirlaris'] #bulk-selection-status {
+  border: 2px solid #0B2E2A;
+  font-weight: 800;
+}
+
+[data-theme='kasirlaris'] header .ui-btn-icon,
+[data-theme='kasirlaris'] header button.min-h-\[44px\],
+[data-theme='kasirlaris'] #btn-settings-bluetooth,
+[data-theme='kasirlaris'] label[for='logo-upload'] {
+  border: 2px solid #0B2E2A;
+  box-shadow: 2px 2px 0 #0B2E2A;
+}
+
+[data-theme='kasirlaris'] #btn-settings-bluetooth,
+[data-theme='kasirlaris'] label[for='logo-upload'] {
+  background-color: #D1FAE5;
+  color: #0B2E2A;
+  font-weight: 800;
+  box-shadow: 3px 3px 0 #0B2E2A;
+}
+
+/* Footer POS fixed bar */
+[data-theme='kasirlaris'] .fixed.bottom-0.border-t-2 {
+  background-color: #FFFFFF;
+  border-top: 2.5px solid #0B2E2A;
+}
 
 @media screen { #print-area { display: none !important; } }
 @media print { body * { visibility: hidden; } #print-area, #print-area * { visibility: visible; } #print-area { display: block !important; position: absolute; left: 0; top: 0; width: 58mm; padding: 0; margin: 0; font-family: monospace; font-size: 12px; color: black; } .no-print { display: none !important; } @page { margin: 0; size: auto; } }

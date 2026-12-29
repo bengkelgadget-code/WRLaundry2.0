@@ -276,7 +276,7 @@ const startScan = async () => {
 <template>
     <div class="flex-1 flex flex-col h-full w-full overflow-hidden relative bg-surface-subtle">
         <!-- Header POS -->
-        <div class="px-4 py-3 bg-tosca-glass border-b border-white/20 text-white flex justify-center items-center z-20 shrink-0 w-full">
+        <div id="staff-pos-header" class="px-4 py-3 bg-tosca-glass border-b border-white/20 text-white flex justify-center items-center z-20 shrink-0 w-full">
             <div class="w-full max-w-3xl flex items-center justify-between gap-2">
                 <div class="flex items-center gap-2.5 min-w-0">
                     <div class="w-9 h-9 bg-white/15 border border-white/25 rounded-xl flex items-center justify-center overflow-hidden shrink-0"><i class="ph-bold ph-washing-machine text-white text-lg"></i></div>

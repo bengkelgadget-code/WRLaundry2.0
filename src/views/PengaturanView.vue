@@ -16,6 +16,27 @@ const appZoom = computed({
     set: (val) => store.setAppZoom(parseInt(val))
 });
 
+const THEME_STORAGE_KEY = 'waroenk_theme';
+const readSavedTheme = () => {
+    try {
+        return localStorage.getItem(THEME_STORAGE_KEY) === 'kasirlaris' ? 'kasirlaris' : 'tosca';
+    } catch (_) {
+        return 'tosca';
+    }
+};
+const activeTheme = ref(readSavedTheme());
+
+const selectTheme = (theme) => {
+    const normalized = theme === 'kasirlaris' ? 'kasirlaris' : 'tosca';
+    activeTheme.value = normalized;
+    try {
+        localStorage.setItem(THEME_STORAGE_KEY, normalized);
+    } catch (_) {}
+    if (typeof document !== 'undefined' && document.documentElement) {
+        document.documentElement.setAttribute('data-theme', normalized);
+    }
+};
+
 const formData = ref({
     namaToko: '',
     alamatToko: '',
@@ -225,7 +246,7 @@ const saveSettings = async () => {
     <div class="p-4 sm:p-6 w-full flex-1 flex flex-col min-h-0 min-w-0 items-center overflow-y-auto">
         <div class="w-full max-w-4xl space-y-6 pb-20">
             <!-- Header -->
-            <div class="bg-tosca-glass text-white rounded-2xl p-6 flex flex-wrap items-center justify-between gap-4">
+            <div id="pengaturan-hero-banner" class="bg-tosca-glass text-white rounded-2xl p-6 flex flex-wrap items-center justify-between gap-4">
                 <div>
                     <h2 class="text-xl sm:text-2xl font-black text-white tracking-tight flex items-center">
                         <div class="w-10 h-10 rounded-xl bg-white/15 border border-white/25 text-white flex items-center justify-center mr-3 shrink-0">
@@ -335,8 +356,85 @@ const saveSettings = async () => {
                             <span class="ui-icon-chip bg-success-700"><i class="ph-fill ph-monitor"></i></span> Tampilan Aplikasi
                         </h3>
 
-                        <div class="space-y-4">
+                        <div class="space-y-5">
+                            <!-- Pilihan Tema Tampilan (Per Perangkat — Lokal, Admin & Staff) -->
                             <div>
+                                <label class="block text-[0.6875rem] font-extrabold text-muted mb-2 uppercase tracking-wide">Tema Tampilan</label>
+                                <div role="radiogroup" aria-label="Pilihan tema tampilan" class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                                    <!-- Option 1: Tosca Glass (Default) -->
+                                    <button
+                                        id="theme-option-tosca"
+                                        type="button"
+                                        role="radio"
+                                        :aria-checked="activeTheme === 'tosca'"
+                                        @click="selectTheme('tosca')"
+                                        :class="[
+                                            'theme-picker-card text-left rounded-xl p-3 border-2 transition-[border-color,background-color,transform] duration-150 active:scale-[0.98] min-h-[44px]',
+                                            activeTheme === 'tosca' ? 'border-brand-600 bg-brand-50' : 'border-line bg-surface hover:border-line-strong'
+                                        ]"
+                                    >
+                                        <!-- Pratinjau mini mandiri gaya Tosca Glass -->
+                                        <div style="background:#F2FAF8;border:1px solid #DFF3EE;border-radius:10px;padding:8px;margin-bottom:8px;">
+                                            <div style="height:18px;border-radius:6px;background:linear-gradient(135deg,#065F5B 0%,#0AA79A 55%,#12C2B2 100%);margin-bottom:6px;"></div>
+                                            <div style="display:flex;gap:6px;align-items:center;">
+                                                <div style="flex:1;height:14px;background:#FFFFFF;border:1px solid #DFF3EE;border-radius:5px;"></div>
+                                                <div style="width:28px;height:14px;border-radius:5px;background:linear-gradient(135deg,#065F5B,#12C2B2);box-shadow:0 2px 6px rgba(10,167,154,.30);"></div>
+                                            </div>
+                                        </div>
+                                        <div class="flex items-center justify-between gap-2">
+                                            <div class="min-w-0">
+                                                <p class="text-xs font-extrabold text-ink leading-tight">Tosca Glass</p>
+                                                <p class="text-[0.625rem] font-semibold text-muted mt-0.5">Default • Segar &amp; halus</p>
+                                            </div>
+                                            <span
+                                                class="w-5 h-5 rounded-full border-2 flex items-center justify-center shrink-0"
+                                                :style="activeTheme === 'tosca' ? 'border-color:#078578;background:#078578;color:#fff;' : 'border-color:#94a3b8;background:#fff;'"
+                                            >
+                                                <i v-if="activeTheme === 'tosca'" class="ph-bold ph-check text-[10px]"></i>
+                                            </span>
+                                        </div>
+                                    </button>
+
+                                    <!-- Option 2: Kasir Laris (Neo-Brutalist Mint) -->
+                                    <button
+                                        id="theme-option-kasirlaris"
+                                        type="button"
+                                        role="radio"
+                                        :aria-checked="activeTheme === 'kasirlaris'"
+                                        @click="selectTheme('kasirlaris')"
+                                        :class="[
+                                            'theme-picker-card text-left rounded-xl p-3 border-2 transition-[border-color,background-color,transform] duration-150 active:scale-[0.98] min-h-[44px]',
+                                            activeTheme === 'kasirlaris' ? 'border-brand-600 bg-brand-50' : 'border-line bg-surface hover:border-line-strong'
+                                        ]"
+                                    >
+                                        <!-- Pratinjau mini mandiri gaya Kasir Laris (tidak ikut berubah oleh tema aktif) -->
+                                        <div style="background-color:#EAF7F0;background-image:linear-gradient(to right,#CFE9DB 1px,transparent 1px),linear-gradient(to bottom,#CFE9DB 1px,transparent 1px);background-size:10px 10px;border:2px solid #0B2E2A;border-radius:10px;padding:7px;margin-bottom:8px;box-shadow:2px 2px 0 #0B2E2A;">
+                                            <div style="height:18px;border-radius:5px;background:#047857;border:2px solid #0B2E2A;box-shadow:2px 2px 0 #0B2E2A;margin-bottom:6px;display:flex;align-items:center;padding:0 5px;">
+                                                <div style="width:18px;height:6px;border-radius:999px;background:#FDE68A;border:1px solid #0B2E2A;"></div>
+                                            </div>
+                                            <div style="display:flex;gap:6px;align-items:center;">
+                                                <div style="flex:1;height:14px;background:#FFFFFF;border:2px solid #0B2E2A;border-radius:5px;box-shadow:2px 2px 0 #0B2E2A;"></div>
+                                                <div style="width:28px;height:14px;border-radius:5px;background:#34D399;border:2px solid #0B2E2A;box-shadow:2px 2px 0 #0B2E2A;"></div>
+                                            </div>
+                                        </div>
+                                        <div class="flex items-center justify-between gap-2">
+                                            <div class="min-w-0">
+                                                <p class="text-xs font-extrabold text-ink leading-tight">Kasir Laris</p>
+                                                <p class="text-[0.625rem] font-semibold text-muted mt-0.5">Neo-brutalist mint &amp; tegas</p>
+                                            </div>
+                                            <span
+                                                class="w-5 h-5 rounded-full border-2 flex items-center justify-center shrink-0"
+                                                :style="activeTheme === 'kasirlaris' ? 'border-color:#0B2E2A;background:#34D399;color:#0B2E2A;' : 'border-color:#94a3b8;background:#fff;'"
+                                            >
+                                                <i v-if="activeTheme === 'kasirlaris'" class="ph-bold ph-check text-[10px]"></i>
+                                            </span>
+                                        </div>
+                                    </button>
+                                </div>
+                                <p class="text-[0.625rem] font-semibold text-muted mt-2">Disimpan lokal di perangkat ini — tidak memengaruhi HP lain.</p>
+                            </div>
+
+                            <div class="pt-3 border-t border-line">
                                 <label class="block text-[0.6875rem] font-extrabold text-muted mb-2 uppercase tracking-wide">Ukuran Tampilan (Zoom)</label>
                                 <div class="flex items-center gap-4 min-h-[44px]">
                                     <span class="text-xs font-bold text-muted">A-</span>
